@@ -139,7 +139,7 @@ var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
-{code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ"}
+{code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
@@ -147,7 +147,8 @@ var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（
 "CAB-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球"],[6,"結球肥大"],[7,"収穫"]],
 "CCB-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球"],[6,"結球肥大"],[7,"収穫"]],
 "LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]],
-"CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]]};
+"CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]],
+"STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -518,6 +519,59 @@ for(var p=from;p<=to;p=addDays(p,1)){var s=simulateCorn(T,p,silkNeed,need2,P,nul
  if(Math.abs(dd)<=tol)hit.push(p);
  if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
 return {from:from,to:to,hit:hit,near:near}}
+/* ==== イチゴ（夏秋イチゴ・四季成り性、STR-01） ====
+   予測の対象は「収穫開始」（収穫が続く品目のため）。
+   2過程モデル（どちらも基準温度3℃・上限30℃の有効積算。定植日から数える）：
+   (1) 定植〜開花（収穫開始につながる花）：品種ごとの必要量 flower に達した日を開花とする。
+       四季成り性に特定した定植〜開花の公表値は無い →【仮置き】。
+       花芽の誘導は本来 温度×日長の相互作用で決まるが、長野の春定植は長日に向かう時期で、
+       国内四季成り性品種は20〜30℃・日長4〜16時間で日長によらず花芽を形成した（熊倉・宍戸 1995）ため、日長は扱わない。
+   (2) 開花〜収穫開始：350℃・日（幅300〜435）。開花〜収穫開始のGDD（Tb=3℃）301〜434、緯度によらずほぼ一定
+       （Krüger et al. 2012, J. Berry Res. 2:143-157。一季成り性欧州品種の値で、四季成り性への適用は品目一般値による近似）。
+   基準温度3℃：花〜果実のフェノロジー研究で慣用（Hernandez et al. 2023, Agronomy 13:2489）。(2)の公表値と約束を揃えた。
+   上限30℃：栄養生長の限界最高温度（青森県資料）。日平均が30℃を超えることはまず無い。
+   【気温】雨よけハウス内は外気より高いが、較正も外気の平年値で行っているため、平均的な差は flower に吸収されている。
+   【栽培方式】土耕・高設などは計算に混ぜない（品種の属性として注記のみ）。
+   【品種ごとの flower】＝（定植〜収穫開始の実績に対する有効積算）−350。平年値の概算で逆算（2026-11-29 オフライン較正）：
+     - サマープリンセス 550：長野県試験（南信農試・野菜花き試験場、高設）定植4/17・4/30・4/26 → 収穫開始 6/18〜7/8。
+         定植4/24・収穫開始6/28（中央）、両場の中間の標高655m相当（松本610mの月平均 -0.4,0.4,4.3,10.4,15.9,19.7,23.6,24.7,20.3,13.6,7.4,2.0 を −0.6℃/100m で換算）で 895 → 550。
+     - サマーリリカル 370：生産力検定（塩尻750m）定植3/28・3/25 → 収穫開始 平均6/10。定植3/26・塩尻換算で 720 → 370。
+     - すずあかね 390：福井県手引き 4月上旬定植（4/5と仮定）→ 収穫開始6/3（定植後約1か月は花房除去の管理）。
+         福井の月平均 3.0,3.5,6.9,12.4,17.6,21.6,25.8,27.2,23.0,17.2,11.3,5.9 で 741 → 390。
+     - サマーエンジェル・よつぼし 460：品種の収穫開始の公表値が無いため、長野県の公的試験の夏秋どり品種（上の2品種）の平均を品目一般値の近似として使う。
+         よつぼしは長野県の夏秋どりでの公表データが無い（本来は促成向け）。
+   【高温の注意】開花後30日間に日平均25℃以上の日が5日以上で注意（26℃超で花数が著しく減少、30℃で発育停止花芽：Sønsteby et al. 2022、熊倉・宍戸 1995）。 */
+var STRAWBERRY={tb:3,cap:30,need2:350,need2Lo:300,need2Hi:435,hotT:25,hotDays:5,hotWindow:30,maxDays:180};
+VARIETIES["STR-01"]=[
+{id:"summer-angel",name:"サマーエンジェル",maker:"長野県育成",maturity:"四季成り性",flower:460,
+ memo:"長野県の職務育成品種。収穫は7月上旬〜8月上旬に集中し、8月中旬以降は収量が落ち込む傾向。夏季高温年の収量低下が大きい。白ろう果は出ないが、小果・奇形果が多め。県の試験は高設栽培で実施。"},
+{id:"summer-princess",name:"サマープリンセス",maker:"長野県育成",maturity:"四季成り性",flower:550,
+ memo:"県の基幹品種。標高800m以上の水源が確保できる高冷地・雨よけ施設が適する。果形が良く多収。心止まりが出やすく、収穫中期以降は小玉果が増える。萎黄病に弱い。高設・養液土耕で増収効果。"},
+{id:"summer-lyrical",name:"サマーリリカル",maker:"長野県育成",maturity:"四季成り性",flower:370,
+ memo:"適地は標高600m以上。秋の収量の落ち込みが少なく多収で、うどんこ病に強い。萎黄病・炭疽病に弱い。銅を含む殺菌剤で薬害が出やすい。果実生産販売には県との栽培許諾契約が必要（県内限定）。"},
+{id:"yotsuboshi",name:"よつぼし",maker:"種子繁殖型（4機関共同育成）",maturity:"四季成り性（促成向け）",flower:460,
+ memo:"本来は西南暖地向けの促成栽培用品種で、夏秋どりは「適応が期待できる」段階。長野県の夏秋どりでの収穫期の公表データがないため、品目の一般的な値で計算しています（検証待ち）。種子繁殖型F1。"},
+{id:"suzuakane",name:"すずあかね",maker:"ホクサン",maturity:"四季成り性",flower:390,
+ memo:"収量が安定して高く、月別の変動が小さく、秋（9〜10月）の収量が比較的多い。果実が硬く日持ち・輸送性に優れる。黒斑病に弱く予防的防除が必要。糖度は低め。苗の自家増殖には契約条件がある。"}
+];
+function simulateStrawberry(T,plant,flowerNeed,need2,P,today){
+var a=0,fl=null,start=null,ttToday=null,phToday=null,gaps=0,kinds={obs:0,fc:0,est:0,gap:0},hot=0;
+for(var d=plant;d<=addDays(plant,P.maxDays);d=addDays(d,1)){
+ if(today&&d===today){ttToday=a;phToday=fl?2:1}
+ var r=T[d];if(!r){gaps++;continue}
+ kinds[r.kind]++;var e=Math.max(0,Math.min(r.v,P.cap)-P.tb);
+ if(!fl){a+=e;if(a>=flowerNeed){fl=d;a=0}}
+ else{if(diffDays(fl,d)<P.hotWindow&&r.v>=P.hotT)hot++;a+=e;if(a>=need2){start=d;break}}}
+if(today&&start&&today>start){ttToday=null;phToday=null}
+return {plant:plant,bud:fl,flower:fl,harvest:start,ttToday:ttToday,phToday:phToday,gaps:gaps,kinds:kinds,hot:hot}}
+/* 逆算の定植日の候補は、春定植の夏秋どり作型（その年の3/1以降）に限る。秋定植・越冬（休眠）はモデルの対象外。 */
+function reverseStrawberry(T,want,flowerNeed,need2,P,tol){
+var from=addDays(want,-180);if(from<want.slice(0,4)+"-03-01")from=want.slice(0,4)+"-03-01";var to=addDays(want,-30),hit=[],near=null;
+for(var p=from;p<=to;p=addDays(p,1)){var s=simulateStrawberry(T,p,flowerNeed,need2,P,null);
+ if(!s.harvest)continue;var dd=diffDays(want,s.harvest);
+ if(Math.abs(dd)<=tol)hit.push(p);
+ if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
+return {from:from,to:to,hit:hit,near:near}}
 </script>
 
 <script>
@@ -535,7 +589,8 @@ const DEF={"ONI-01":{variety:"neoearth",plant:"2026-11-07",harvest:(+today.slice
  "CAB-01":{variety:"shinshu868",plant:"2026-08-24",harvest:today.slice(0,4)+"-11-07"},
  "CCB-01":{variety:"shinshu-daifuku",plant:"2026-07-20",harvest:today.slice(0,4)+"-09-10"},
  "LET-01":{variety:"shinano-power",plant:"2026-08-20",harvest:today.slice(0,4)+"-10-15"},
- "CRN-01":{variety:"goldrush88",plant:"2026-06-01",harvest:today.slice(0,4)+"-08-20"}};
+ "CRN-01":{variety:"goldrush88",plant:"2026-06-01",harvest:today.slice(0,4)+"-08-20"},
+ "STR-01":{variety:"summer-princess",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-05"}};
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -591,18 +646,19 @@ const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
 $("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
 const sowWord=st.crop==="CRN-01"?"播種":"定植"; // トウモロコシは直播が標準なので基準を「播種日」と表示
-$("dateLabel").textContent=st.mode==="plant"?sowWord+"日":"収穫希望日";
-$("modes").querySelector("[data-m=plant]").innerHTML=`${sowWord}日を入れる<small>→ 収穫日を予測</small>`;
-$("modes").querySelector("[data-m=harvest]").innerHTML=`収穫希望日を入れる<small>→ ${sowWord}日を予測</small>`;
+const hvWord=st.crop==="STR-01"?"収穫開始":"収穫"; // イチゴは収穫が続くので「収穫開始」を予測する
+$("dateLabel").textContent=st.mode==="plant"?sowWord+"日":hvWord+"希望日";
+$("modes").querySelector("[data-m=plant]").innerHTML=`${sowWord}日を入れる<small>→ ${hvWord}日を予測</small>`;
+$("modes").querySelector("[data-m=harvest]").innerHTML=`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
 $("date").value=st.mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01";
-$("assume").innerHTML=(isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01";
+$("assume").innerHTML=(isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
-if(isCab||isHak||isLet||isCrn){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
+if(isCab||isHak||isLet||isCrn||isStr){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
 else if(isBro){if(st.mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
 else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
 else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330)}
@@ -617,7 +673,8 @@ const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
-if(isCrn){if(st.mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
+if(isStr){if(st.mode==="plant")strForward(T,dv,v,P);else strReverse(T,dv,v,P)}
+else if(isCrn){if(st.mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
 else if(isLet){if(st.mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
 else if(isHak){if(st.mode==="plant")hakForward(T,dv,v,P);else hakReverse(T,dv,v,P)}
 else if(isCab){if(st.mode==="plant")cabForward(T,dv,v,P);else cabReverse(T,dv,v,P)}
@@ -771,7 +828,7 @@ $("result").innerHTML=`${head}${body}
 /* ブロッコリーのグラフ：出蕾後の有効積算温度と、収穫に必要な幅 */
 function chartBro(T,c,lo,hi,P,opt){
 opt=opt||{bud:"出蕾",axis:"出蕾後の有効積算（℃・日）"};const startWord=opt.start||"定植";
-lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartBro=[T,c,lo,hi,P,opt];
+lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartBro=[T,c,lo,hi,P,opt];
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","出蕾後の有効積算温度のグラフ");
 const from=c.plant,to=hi.harvest||lo.harvest&&addDays(lo.harvest,10)||addDays(c.bud,60),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -779,7 +836,7 @@ const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:44,r:12,t:14,b:30},max
 const x=i=>m.l+(W-m.l-m.r)*i/(n-1),y=v=>H-m.b-(H-m.t-m.b)*Math.min(v,max)/max;
 let g="";for(let v=0;v<=max;v+=stepY)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${v}</text>`;
 g+=`<rect x="${m.l}" width="${W-m.l-m.r}" y="${y(P.needHi)}" height="${y(P.needLo)-y(P.needHi)}" fill="var(--est)" opacity=".18"/>`;
-g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(P.need)}" y2="${y(P.need)}" stroke="var(--est)" stroke-width="2" stroke-dasharray="6 4"/><text x="${m.l+6}" y="${y(P.need)-6}" font-size="13" fill="var(--sub)">収穫の目安 ${P.need}℃・日</text>`;
+g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(P.need)}" y2="${y(P.need)}" stroke="var(--est)" stroke-width="2" stroke-dasharray="6 4"/><text x="${m.l+6}" y="${y(P.need)-6}" font-size="13" fill="var(--sub)">${opt.goal||"収穫の目安"} ${P.need}℃・日</text>`;
 let tt=0,seg="",prev=null;
 for(let i=0;i<n;i++){const d=addDays(from,i),r=T[d];if(d>c.bud&&r)tt+=Math.max(0,r.v-P.tb);
  const pt=[x(i),y(tt)];if(prev&&r)seg+=`<line x1="${prev[0]}" y1="${prev[1]}" x2="${pt[0]}" y2="${pt[1]}" stroke="var(--${r.kind==="gap"?"est":r.kind})" stroke-width="4" stroke-linecap="round"/>`;prev=pt}
@@ -850,7 +907,7 @@ $("result").innerHTML=`${head}${body}
 /* キャベツのグラフ：定植からの積算と、品種の必要量（幅つき） */
 function chartCab(T,c,lo,hi,v,P){chartCum(T,c,lo,hi,v,P,t=>cabEff(t,P),"定植からの積算（℃・日）");lastChartCab=[T,c,lo,hi,v,P]}
 function chartCum(T,c,lo,hi,v,P,effFn,label){
-lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;
+lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","定植からの積算温度のグラフ");
 const from=c.plant,to=hi.harvest||(c.harvest?addDays(c.harvest,10):addDays(from,P.maxDays)),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -1068,9 +1125,80 @@ $("result").innerHTML=`${head}${body}${warn}
 /* トウモロコシのグラフ：絹糸抽出後の日平均気温の積算（ブロッコリーと同じ描き方） */
 function chartCorn(T,c,lo,hi){const P=CORN;chartBro(T,c,lo,hi,{tb:0,need:P.need2,needLo:P.need2Lo,needHi:P.need2Hi},{bud:"絹糸抽出",axis:"絹糸抽出後の日平均気温の積算（℃）",start:"播種"});lastChartBro=null;lastChartCrn=[T,c,lo,hi]}
 let lastChartCrn=null;
+const SRC_STR=`<li><b>開花〜収穫開始の有効積算（基準3℃、301〜434℃・日）</b>［査読論文］Krüger, E. et al. (2012) J. Berry Res. 2: 143-157</li>
+<li><b>花〜果実のフェノロジーと基準温度3℃</b>［査読論文］Hernandez et al. (2023) Agronomy 13: 2489 <a href="https://www.mdpi.com/2073-4395/13/10/2489">mdpi.com</a></li>
+<li><b>四季成り性品種の花芽分化と温度・日長</b>［査読論文］熊倉・宍戸 (1995) 園芸学会雑誌 64(1): 85-94／Sønsteby et al. (2022) Horticulturae 8: 504 <a href="https://www.mdpi.com/2311-7524/8/6/504">mdpi.com</a></li>
+<li><b>品種の定植日・収穫開始期・特性（長野県）</b>［公的試験データ］長野県「普及に移す農業技術」（<a href="https://www.agries-nagano.jp/research_result/12328.html">平成23年度 品種の特性と利用法</a>・<a href="https://www.agries-nagano.jp/research_result/8022.html">平成29年度 長・野53号</a>・<a href="https://www.agries-nagano.jp/research_result/13014.html">令和3年度 サマーリリカル</a>・<a href="https://www.agries-nagano.jp/research_result/3042.html">サマープリンセス</a>ほか）</li>
+<li><b>すずあかねの定植〜収穫開始</b>［公的資料］福井県「福井県でも夏イチゴが栽培できます」 <a href="https://www.pref.fukui.lg.jp/doc/noushi/kikaku/hukyu_d/fil/h30_12_shidou.pdf">pref.fukui.lg.jp</a>／岩手県・北海道の公的資料</li>
+<li><b>よつぼし</b>［公的試験データ］三重県農業研究所 成果情報、長野県 令和7年度技術情報／［査読論文］濱野・木村 (2018) 園芸学研究 17(1)</li>
+<li><b>温度への反応（夏秋いちご）</b>［公的資料］青森県「夏秋いちごの栽培管理編」 <a href="https://www.pref.aomori.lg.jp/soshiki/nourin/sh-nosui/files/05_saibaikanri01.pdf">pref.aomori.lg.jp</a></li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。ハウス内の気温でもありません。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+
+function assumeStr(){
+const P=STRAWBERRY;
+return [
+`<b>予測の対象</b>：イチゴは収穫が続く品目のため、<b>収穫開始</b>の見通しを出します（収穫の終わりや収量は予測しません）。`,
+`<b>①定植〜開花</b>：定植日から、日平均気温から${P.tb}℃を引いた値を積算し、品種ごとの必要量に達した日を開花（収穫開始につながる花）とします。四季成り性品種に特定した公表値がないため、<b>必要量は仮に置いた値</b>です。公的試験などの定植日と収穫開始期の実績に、平年気温で合うよう逆算しました。実績のない品種は、品目の一般的な値で近似しています。`,
+`<b>②開花〜収穫開始</b>：${P.tb}℃基準の有効積算${P.need2}℃・日（幅${P.need2Lo}〜${P.need2Hi}℃・日）。海外の研究で緯度によらずほぼ一定とされた値で、四季成り性品種への当てはめは近似です。`,
+`<b>日長</b>：花芽ができる条件は本来、温度と日長の組み合わせで決まります。春に定植する夏秋どりは長日に向かう時期のため、計算には入れていません。`,
+`<b>ハウス内の気温</b>：計算は外気の気温で行っています。ハウス内は外気より高くなりますが、必要量を決めるときも外気の気温を使ったため、平均的な差は必要量に含まれています。換気・遮光・クラウン冷却などの管理の違いは反映されません。`,
+`<b>栽培方式</b>：土耕・高設・養液土耕などの違いは計算に入れていません。`,
+`<b>高温の注意</b>：開花後${P.hotWindow}日間に日平均${P.hotT}℃以上の日が${P.hotDays}日以上あると注意を出します（26℃を超えると花数が大きく減り、30℃では花芽が開花前に枯れることがある）。`,
+`<b>対象の作型</b>：春定植（3〜6月）の夏秋どり。秋定植・越冬や促成作型は、休眠や冬の管理を扱っていないため対象外です（逆算もその年の3月1日以降の定植日だけを探します）。`,
+`<b>扱っていないもの</b>：中休み、花房除去などの管理、株の大きさ・苗質、病害、収量。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+]}
+function strWarn(c,P){return c.hot>=P.hotDays?`<div class="msg err">開花後${P.hotWindow}日間に、日平均${P.hotT}℃以上の日が${c.hot}日あります（外気・予測を含む）。花数の減少や小果に注意してください。</div>`:""}
+function strForward(T,plant,v,P){
+const c=simulateStrawberry(T,plant,v.flower,P.need2,P,today),lo=simulateStrawberry(T,plant,v.flower,P.need2Lo,P,null),hi=simulateStrawberry(T,plant,v.flower,P.need2Hi,P,null);
+const pm=+plant.slice(5,7);
+const head=`<div class="st">${esc(area().name)}・イチゴ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>`+(pm>=3&&pm<=6?"":`<div class="msg err">このモデルは春定植（3〜6月）の夏秋どりを想定しています。秋定植・越冬する作型や促成作型では、休眠や冬の管理を扱っていないため結果を信用しないでください。</div>`);
+const memo=`<div class="approx">品種メモ：${esc(v.memo)}</div>`;
+if(!c.harvest){$("result").innerHTML=`${head}<div class="msg err">気温が低く、定植から${P.maxDays}日以内に収穫開始に届かない見込みです。</div>${memo}${APPROX}`;$("fig").hidden=true;return}
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const hiTxt=hi.harvest?fmtMD(hi.harvest):"届かない見込み";
+const stage=c.phToday===1?"株の生育（開花の前）":c.phToday===2?"開花〜果実肥大":"";
+const nowLine=today>=plant&&today<c.harvest?`<div class="msg">いまは <b>${stage}</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+$("result").innerHTML=`${head}${strWarn(c,P)}
+<div><b>収穫開始</b>の見通し（収穫はその後も続きます）</div><div class="big">${fmtMD(c.harvest)}<small> ごろから</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・定植から${diffDays(plant,c.harvest)}日／開花後の積算の幅による前後：${fmtMD(lo.harvest)}〜${hiTxt}</div>
+${nowLine}<div class="steps">
+<div class="step${c.phToday===1?" now":""}"><span>開花</span><b>${fmtMD(c.flower)}ごろ</b>
+<span class="why">定植からの有効積算（${P.tb}℃基準）が${v.flower}℃・日（仮置き値）に達する日${c.phToday===1?`／いま ${Math.round(c.ttToday)} ℃・日`:""}</span>
+${c.phToday===1?`<div class="bar"><i style="width:${pct(c.ttToday/v.flower*100)}"></i></div>`:""}</div>
+<div class="step${c.phToday===2?" now":""}"><span>収穫開始</span><b>${fmtMD(c.harvest)}ごろ</b>
+<span class="why">開花からの有効積算が${P.need2}℃・日に達する日（開花後${diffDays(c.flower,c.harvest)}日、幅${P.need2Lo}〜${P.need2Hi}℃・日 → ${fmtMD(lo.harvest)}〜${hiTxt}）${c.phToday===2?`／いま ${Math.round(c.ttToday)} ℃・日`:""}</span>
+${c.phToday===2?`<div class="bar"><i style="width:${pct(c.ttToday/P.need2*100)}"></i></div>`:""}</div>
+</div>${partsHTML(c.kinds)}
+${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
+${memo}${APPROX}`;
+chartStr(T,c,lo,hi);
+}
+function strReverse(T,want,v,P){
+const r=reverseStrawberry(T,want,v.flower,P.need2,P,2),rl=reverseStrawberry(T,want,v.flower,P.need2Lo,P,2),rh=reverseStrawberry(T,want,v.flower,P.need2Hi,P,2);
+const head=`<div class="st">${esc(area().name)}・イチゴ「${esc(v.name)}」・収穫開始の希望 ${esc(fmtFull(want))}</div>`;
+const fr=x=>x.hit.length?fmtMD(x.hit[0])+(x.hit.length>1?"〜"+fmtMD(x.hit[x.hit.length-1]):""):"該当なし";
+let body,warn="";
+if(r.hit.length){
+ const mid=r.hit[Math.floor(r.hit.length/2)],c=simulateStrawberry(T,mid,v.flower,P.need2,P,null);warn=strWarn(c,P);
+ body=`<div>定植日の見通し</div><div class="big">${fr(r)}</div>
+ <div class="range">収穫開始の見通しが希望日の前後2日に入る定植日</div>
+ <div class="st">開花後の積算を幅の少ない側／多い側にすると：${fr(rl)}／${fr(rh)}</div>`;
+ chartStr(T,c,simulateStrawberry(T,mid,v.flower,P.need2Lo,P,null),simulateStrawberry(T,mid,v.flower,P.need2Hi,P,null));
+}else{
+ body=`<div class="big" style="font-size:clamp(26px,7vw,36px)">合う定植日が見つかりません</div>
+ <div class="msg">定植日を${fmtMD(r.from)}〜${fmtMD(r.to)}で動かしても、収穫開始の見通しが希望日の前後2日に入りませんでした${r.near?`（いちばん近いのは ${fmtMD(r.near.p)}定植 → ${fmtMD(r.near.h)}収穫開始）`:""}。</div>`;
+ $("fig").hidden=true;
+}
+$("result").innerHTML=`${head}${body}${warn}
+<div class="approx">苗の条件（越冬・冷蔵苗など）、定植後の花房除去、凍み上がり、作型の適否はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX}`;
+}
+/* イチゴのグラフ：開花後の有効積算（ブロッコリーと同じ描き方） */
+function chartStr(T,c,lo,hi){const P=STRAWBERRY;chartBro(T,c,lo,hi,{tb:P.tb,need:P.need2,needLo:P.need2Lo,needHi:P.need2Hi},{bud:"開花",axis:"開花後の有効積算（3℃基準）",goal:"収穫開始の目安"});lastChartBro=null;lastChartStr=[T,c,lo,hi]}
+let lastChartStr=null;
 let lastChart=null;
 function chart(lat,from,to,v,bulb){
-lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
+lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
 const fig=$("fig"),svg=$("chart");fig.hidden=false;
 const n=diffDays(from,to)+1;if(n<2){fig.hidden=true;return}
 const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:40,r:12,t:14,b:30},lo=9,hiV=15;
@@ -1102,7 +1230,7 @@ return [
 }
 
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
-new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn)}).observe($("fig"));
+new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn);else if(lastChartStr)chartStr(...lastChartStr)}).observe($("fig"));
 run();
 }
 </script>
