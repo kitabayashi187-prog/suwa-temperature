@@ -109,14 +109,7 @@ a{color:var(--obs)}
 </details>
 
 <h2>出典</h2>
-<ul class="src">
-<li><b>球肥大の光温度モデル（最低温度3〜4℃、日長が主・温度が修飾）</b>［査読論文］Photothermal models to predict onion bulbing, Acta Horticulturae 1118 (2016). <a href="https://www.actahort.org/books/1118/1118_10.htm">actahort.org</a></li>
-<li><b>出芽〜肥大開始の最低積算温度600℃・日（日長閾値と併用）</b>［査読論文］Lancaster, J.E. et al. (1996) Annals of Botany 78: 423–430</li>
-<li><b>熟期区分ごとの肥大開始日長、発芽最低温度4℃、生育・肥大の温度範囲</b>［公的資料］日本種苗協会「タマネギ」 <a href="https://www.jasta.or.jp/active/download/docs/tamanegi.pdf">jasta.or.jp</a></li>
-<li><b>育苗日数、収穫適期（倒伏揃いの1週間後）、肥大開始日長の目安</b>［メーカー公称値］タキイ種苗「タキイのタマネギ栽培マニュアル」 <a href="https://www.takii.co.jp/tsk/manual/tamanegi.html">takii.co.jp</a></li>
-<li><b>品種の熟期・収穫期・育苗日数</b>［メーカー公称値］タキイ種苗 品種カタログ「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000526&hinmoku_cd=ATA&area_cd=5">ネオアース</a>」「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000835&hinmoku_cd=ATA&area_cd=5">ケルたま</a>」</li>
-<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>
-</ul>
+<ul class="src" id="sources"></ul>
 <button class="btn" id="reload">いま再読み込みする</button>
 </main>
 
@@ -145,11 +138,12 @@ var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 /* --- 作物キー：英字略号＋連番。品種は属性として分離 --- */
 var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
-{code:"BRO-01",name:"ブロッコリー"},{code:"CAB-01",name:"キャベツ"},{code:"CCB-01",name:"はくさい"},
+{code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ"},{code:"CCB-01",name:"はくさい"},
 {code:"CRN-01",name:"トウモロコシ"},{code:"LET-01",name:"レタス"},{code:"STR-01",name:"イチゴ"}
 ];
 /* 生育ステージ表（段階コード＋名称） */
-var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]]};
+var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
+"BRO-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（出蕾前）"],[5,"出蕾"],[6,"花蕾肥大"],[7,"収穫"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -241,6 +235,61 @@ for(var p=from;p<=to;p=addDays(p,1)){var s=simulateOnion(T,p,lat,pc,P,null);
 if(s.harvest){list.push({p:p,h:s.harvest,limit:s.limit});if(Math.abs(diffDays(want,s.harvest))<=tol)hit.push(p)}}
 var hs=list.map(function(x){return x.h}).sort();
 return {from:from,to:to,hit:hit,hMin:hs[0]||null,hMax:hs[hs.length-1]||null,list:list}}
+/* ==== ブロッコリー（BRO-01） ====
+   2過程モデル（根拠：宮城県農業・園芸総合研究所「普及に移す技術」第100号（令和6年度）参5）
+   (1) 定植〜出蕾：日数で進む過程。同資料で、定植〜出蕾は定植時期によらず概ね一定（平均57日）、
+       同期間の有効積算温度は717〜1,289℃・日と大きく変動した → 積算温度ではなく日数で扱う。
+   (2) 出蕾〜収穫（花蕾径12cm）：有効積算温度で進む過程。発育零点5℃、必要量192.2〜262.2℃・日（実測の幅）。
+       本予測は中央値 227.2℃・日、幅の両端でも計算して「早ければ〜遅ければ」を出す。
+   - 発育零点5℃は同資料のシミュレーションの実務値。過程別の学術値は未公表。
+   - 25℃以上の頭打ちは入れない（根拠が民間資料で、公的資料に無いため）。
+   - 日長は扱わない（日長感応型とは扱われていない：MDPIレビュー2022）。 */
+var BROCCOLI={tb:5,need:227.2,needLo:192.2,needHi:262.2,maxDaysAfterBud:150};
+
+/* 品種（属性）。budDays＝定植〜出蕾の日数。
+   出蕾〜収穫の積算は全品種で上記の品目一般値（公的試験の実測値）を使う（品種別の公表値は無い）。
+   budDays の仮置き（品種別の公表値が無いもの）は、公表されている定植（または播種）〜収穫日数に、
+   試験地の平年気温（月平年値の概算を日別に補間）で合計が合うよう逆算した値（2026-11-29 オフライン較正）：
+   - SK9-099：岩手県・北上 夏まき「8月上旬定植→定植後約68〜71日で収穫」。8/5定植で中央値69.5日 → 48日
+   - おはよう：同試験「定植後約60〜68日」。中央値64日 → 44日
+   - アーリーキャノン：岩手県・北上 早春まき「4月第6半旬定植→定植〜収穫盛期56日」。4/28定植で56日 → 39日
+   - ファイター：公表値は播種基準のみ。長野県・塩尻（750m）「播種5/15→収穫8/13〜8/18（90〜95日）」。
+       育苗日数を25日と仮定（DBに無い仮定。北海道試験18〜20日と岩手試験約30日の間）し、定植後67.5日に合わせて → 54日
+       （育苗日数が±5日違えば budDays も±5日ずれる）
+   - 平年値の概算：北上 月平均（1月〜12月）-1.5,-0.9,2.6,8.6,14.4,18.6,22.3,23.7,19.8,13.2,6.9,1.3／
+       塩尻＝松本（610m）の月平均から −0.6℃/100m で 750m に換算。いずれも概算値で検証待ち。 */
+VARIETIES["BRO-01"]=[
+{id:"sk9-099",name:"SK9-099",maker:"サカタのタネ",maturity:"早生",budDays:48,budFixed:false,
+ memo:"耐暑性に優れ、高温・干ばつ下でも不整形花蕾やキャッツアイが少ない。ブラウンビーズはやや出やすい。黒すす病の耐病性は劣るとの試験報告がある。"},
+{id:"early-cannon",name:"アーリーキャノン",maker:"サカタのタネ",maturity:"早生",budDays:39,budFixed:false,springRisk:true,
+ memo:"春まきはボトニング（早期出蕾）のリスクが高いため避ける（メーカー公式の適応性情報）。低温期の収穫は花蕾にアントシアンが出やすい。根こぶ病に耐病性。"},
+{id:"pixel",name:"ピクセル",maker:"サカタのタネ",maturity:"早生",budDays:57,budFixed:true,
+ memo:"高温で異常花蕾が出やすく、盛夏期の定植に注意（宮城県では7月中旬〜8月上旬）。べと病・黒腐病に強い。"},
+{id:"ohayou",name:"おはよう",maker:"サカタのタネ",maturity:"中早生",budDays:44,budFixed:false,
+ memo:"アントシアンフリー（低温期でも花蕾が紫になりにくい）で、低温伸長性に優れる。茎の空洞症が少ない。"},
+{id:"fighter",name:"ファイター",maker:"ブロリード",maturity:"早生",budDays:54,budFixed:false,
+ memo:"草姿が立性で着蕾位置が高く、収穫しやすい。花蕾にアントシアンが出にくい。花蕾腐敗病が多かった年次の試験報告がある。"}
+];
+
+/* 順計算：定植日 → 出蕾（定植＋budDays日）→ 収穫（出蕾翌日からの有効積算が need に達した日） */
+function simulateBroccoli(T,plant,budDays,need,P,today){
+var bud=addDays(plant,budDays),tt=0,harvest=null,ttToday=null,gaps=0,kinds={obs:0,fc:0,est:0,gap:0};
+for(var d=plant;d<=addDays(bud,P.maxDaysAfterBud);d=addDays(d,1)){
+ if(today&&d===today&&d>bud)ttToday=tt;
+ var r=T[d];if(!r){gaps++;continue}
+ kinds[r.kind]++;
+ if(d>bud){tt+=Math.max(0,r.v-P.tb);if(tt>=need){harvest=d;break}}}
+if(today&&harvest&&today>harvest)ttToday=null;
+return {plant:plant,bud:bud,harvest:harvest,ttToday:ttToday,gaps:gaps,kinds:kinds}}
+
+/* 逆算：定植日を希望日の200日前〜(budDays+1)日前で1日ずつ動かし、収穫見通しが希望日±tol日に入る定植日を集める */
+function reverseBroccoli(T,want,budDays,need,P,tol){
+var from=addDays(want,-200),to=addDays(want,-(budDays+1)),hit=[],near=null;
+for(var p=from;p<=to;p=addDays(p,1)){var s=simulateBroccoli(T,p,budDays,need,P,null);
+ if(!s.harvest)continue;var dd=diffDays(want,s.harvest);
+ if(Math.abs(dd)<=tol)hit.push(p);
+ if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
+return {from:from,to:to,hit:hit,near:near}}
 </script>
 
 <script>
@@ -251,7 +300,14 @@ const LS="agritech-stage2-v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
 const today=todayJST();
 const st=Object.assign({area:"takamori-shimoichida",crop:"ONI-01",variety:"neoearth",mode:"plant",
- plantDate:"2026-11-07",harvestDate:(+today.slice(0,4)+1)+"-06-15",years:5,fdays:7,elev:{}},saved);
+ years:5,fdays:7,elev:{}},saved);
+/* 日付と品種は品目ごとに持つ（v1の保存値はタマネギのものとして引き継ぐ） */
+const DEF={"ONI-01":{variety:"neoearth",plant:"2026-11-07",harvest:(+today.slice(0,4)+1)+"-06-15"},
+ "BRO-01":{variety:"sk9-099",plant:"2026-08-05",harvest:today.slice(0,4)+"-10-10"}};
+if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
+for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
+delete st.plantDate;delete st.harvestDate;delete st.variety;
+const per=()=>st.per[st.crop]||(st.per[st.crop]=Object.assign({},DEF[st.crop]||{}));
 if(typeof st.elev!=="object"||!st.elev)st.elev={};
 const cache={};
 function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
@@ -263,7 +319,7 @@ const station=()=>STATIONS[area().st];
 const elevOf=a=>st.elev[a.id]!=null&&st.elev[a.id]!==""?Number(st.elev[a.id]):(a.elev!=null?a.elev:STATIONS[a.st].elev);
 const latOf=a=>a.lat!=null?a.lat:STATIONS[a.st].lat;
 const vars=()=>VARIETIES[st.crop]||[];
-const variety=()=>vars().find(v=>v.id===st.variety)||vars()[0];
+const variety=()=>vars().find(v=>v.id===per().variety)||vars()[0];
 
 /* ---- 画面の部品 ---- */
 $("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${esc(a.name)}</button>`).join("");
@@ -272,9 +328,10 @@ function drawVars(){$("vars").innerHTML=vars().map(v=>`<button type="button" dat
 drawVars();
 $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;save();run()});
 $("crops").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;st.crop=b.dataset.id;drawVars();save();run()});
-$("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.variety=b.dataset.id;save();run()});
+$("modes").querySelector("[data-m=plant] small").textContent="→ 収穫日を予測";
+$("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;per().variety=b.dataset.id;save();run()});
 $("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.m;save();run()});
-$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(st.mode==="plant")st.plantDate=v;else st.harvestDate=v;save();run()});
+$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(st.mode==="plant")per().plant=v;else per().harvest=v;save();run()});
 $("elev").addEventListener("change",()=>{const v=$("elev").value;st.elev[st.area]=v===""?null:Number(v);save();run()});
 for(const k of ["years","fdays"]){$(k).value=st[k];$(k).addEventListener("change",()=>{let v=Number($(k).value)|0;
  v=k==="years"?Math.min(10,Math.max(1,v||5)):Math.min(10,Math.max(1,v||7));st[k]=v;$(k).value=v;save();run()})}
@@ -297,18 +354,21 @@ return cache[key]={archive,fcPast,fcFuture,archLast:Object.keys(archive).sort().
 function pressed(box,val){for(const b of $(box).children)b.setAttribute("aria-pressed",b.dataset.id===val||b.dataset.m===val)}
 
 async function run(){
-pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",st.variety);pressed("modes",st.mode);
+pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);pressed("modes",st.mode);
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
-$("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。日長は北緯${lat.toFixed(2)}°で計算`;
+$("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
 $("dateLabel").textContent=st.mode==="plant"?"定植日":"収穫希望日";
-$("date").value=st.mode==="plant"?st.plantDate:st.harvestDate;
-drawAssume(a,el);
-const v=variety(),P=ONION,dv=$("date").value;
+$("date").value=st.mode==="plant"?per().plant:per().harvest;
+const isBro=st.crop==="BRO-01";
+$("assume").innerHTML=(isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
-if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
+if(isBro){if(st.mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
+else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
 else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330)}
 if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';$("fig").hidden=true;return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
@@ -321,7 +381,8 @@ const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
-if(st.mode==="plant")renderForward(T,dv,lat,v,P);else renderReverse(T,dv,lat,v,P);
+if(isBro){if(st.mode==="plant")broForward(T,dv,v,P);else broReverse(T,dv,v,P)}
+else if(st.mode==="plant")renderForward(T,dv,lat,v,P);else renderReverse(T,dv,lat,v,P);
 }
 
 const APPROX='<div class="approx">この結果は<b>品目一般値による近似・検証待ち</b>です。品種ごとの公表値がない部分を品目の一般的な値で補い、さらに一部は仮に置いた値を使っています（「モデルの仮定」参照）。現地の観察で確かめながら直していく前提の数字です。</div>';
@@ -387,9 +448,109 @@ const p=r.hit.length?r.hit[0]:r.from;chart(lat,p,addDays(want,0),v,null);
 }
 
 /* 日長グラフ：定植〜収穫の日長と臨界日長の線 */
+const SRC_ONI=`<li><b>球肥大の光温度モデル（最低温度3〜4℃、日長が主・温度が修飾）</b>［査読論文］Photothermal models to predict onion bulbing, Acta Horticulturae 1118 (2016). <a href="https://www.actahort.org/books/1118/1118_10.htm">actahort.org</a></li>
+<li><b>出芽〜肥大開始の最低積算温度600℃・日（日長閾値と併用）</b>［査読論文］Lancaster, J.E. et al. (1996) Annals of Botany 78: 423–430</li>
+<li><b>熟期区分ごとの肥大開始日長、発芽最低温度4℃、生育・肥大の温度範囲</b>［公的資料］日本種苗協会「タマネギ」 <a href="https://www.jasta.or.jp/active/download/docs/tamanegi.pdf">jasta.or.jp</a></li>
+<li><b>育苗日数、収穫適期（倒伏揃いの1週間後）、肥大開始日長の目安</b>［メーカー公称値］タキイ種苗「タキイのタマネギ栽培マニュアル」 <a href="https://www.takii.co.jp/tsk/manual/tamanegi.html">takii.co.jp</a></li>
+<li><b>品種の熟期・収穫期・育苗日数</b>［メーカー公称値］タキイ種苗 品種カタログ「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000526&hinmoku_cd=ATA&area_cd=5">ネオアース</a>」「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000835&hinmoku_cd=ATA&area_cd=5">ケルたま</a>」</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+const SRC_BRO=`<li><b>2過程モデル（定植〜出蕾は日数でほぼ一定、出蕾〜花蕾径12cmは有効積算温度 約192.2〜262.2℃・日、発育零点5℃）</b>［公的試験データ］宮城県農業・園芸総合研究所「普及に移す技術」第100号（令和6年度）参5 <a href="https://www.pref.miyagi.jp/documents/20189/r06sankou05.pdf">pref.miyagi.jp</a></li>
+<li><b>出蕾に必要な葉数・低温要求・日長の扱い</b>［査読論文］The Impacts of the Emerging Climate Change on Broccoli Crop, Horticulturae 8(11):1032 (2022) <a href="https://www.mdpi.com/2311-7524/8/11/1032/htm">mdpi.com</a></li>
+<li><b>定植〜収穫日数（夏まき）</b>［公的試験データ］岩手県農業研究センター 研究レポート No.1177（令和7年3月） <a href="https://www.pref.iwate.jp/agri/_res/projects/project_agri/_page_/002/011/532/repo_1177.pdf">pref.iwate.jp</a></li>
+<li><b>定植〜収穫日数（早春まき）・ボトニング</b>［公的試験データ］岩手県農業研究センター 令和7年度成果書（R7-指-19） <a href="https://www.pref.iwate.jp/agri/_res/projects/project_agri/_page_/002/004/221/r7shidou19.pdf">pref.iwate.jp</a></li>
+<li><b>播種〜収穫日数（盛夏期、塩尻市）</b>［公的試験データ］長野県「平成27年度 普及に移す農業技術」 <a href="https://www.agries-nagano.jp/research_result/4794.html">agries-nagano.jp</a></li>
+<li><b>品種の特性</b>［メーカー公称値］サカタのタネ（<a href="https://www.sakataseed.co.jp/product/item/?code=100000482">アーリーキャノン公式ページ</a>ほか）、ブロリード（ファイター）／［公的試験データ］北海道立総合研究機構 試験成績</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+
+function assumeBro(){
+const P=BROCCOLI;
+return [
+`<b>2つの過程</b>：①定植〜出蕾は<b>日数</b>で進む（気温によらずほぼ一定という公的試験の結果による）、②出蕾〜収穫（花蕾径12cm）は<b>有効積算温度</b>で進む、として計算します。`,
+`<b>出蕾〜収穫</b>：発育零点${P.tb}℃、必要な有効積算温度は${P.needLo}〜${P.needHi}℃・日（公的試験の実測の幅）。本予測は中央値${P.need}℃・日で、幅の両端でも計算し直して「幅」として示します。品種別の公表値はなく、全品種で品目一般値を使っています。`,
+`<b>定植〜出蕾の日数</b>：公表値のある品種はその値、ない品種は<b>仮に置いた値</b>です。公表されている定植（または播種）から収穫までの日数に、試験地の平年気温で合計が合うよう逆算しました。播種基準の値しかない品種は、育苗日数も仮定しています。`,
+`<b>冷涼地・時期による注意</b>：出蕾までの日数一定は暖かい地域の試験で確かめられた性質です。高温は出蕾を遅らせるとされ、涼しい場所・時期では実際の出蕾が早まる可能性があります。`,
+`<b>扱っていないもの</b>：日長、25℃以上での生育の抑制、ボトニング（早期出蕾）、苗の大きさ、生理障害・病害。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+]}
+
+function broStage(today,c){
+if(today<c.plant)return "定植前";
+if(today<=c.bud)return "葉の生育（出蕾前）";
+if(!c.harvest||today<c.harvest)return "花蕾肥大（出蕾後）";
+return "収穫適期以降"}
+
+function broForward(T,plant,v,P){
+const c=simulateBroccoli(T,plant,v.budDays,P.need,P,today),lo=simulateBroccoli(T,plant,v.budDays,P.needLo,P,null),hi=simulateBroccoli(T,plant,v.budDays,P.needHi,P,null);
+const m=+plant.slice(5,7);
+const spring=v.springRisk&&m>=2&&m<=5?`<div class="msg err">この品種は春まき（春の定植）でボトニング（早期出蕾）のリスクが高いとされています。このモデルはボトニングを扱っていません。</div>`:"";
+if(!c.harvest){$("result").innerHTML=`${spring}<div class="st">${esc(area().name)}・ブロッコリー「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div><div class="msg err">出蕾（${fmtMD(c.bud)}ごろ）のあと、気温が低く、${P.maxDaysAfterBud}日以内に収穫の積算に届かない見込みです。この定植日はこの場所では遅すぎる可能性があります。</div>`;chartBro(T,c,lo,hi,P);return}
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const days=diffDays(plant,c.harvest);
+const stage=broStage(today,c);
+const nowLine=today>=plant&&today<c.harvest?`<div class="msg">いまは <b>${esc(stage)}</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+const hiTxt=hi.harvest?fmtMD(hi.harvest):"届かない見込み";
+$("result").innerHTML=`${spring}<div class="st">${esc(area().name)}・ブロッコリー「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>
+<div>収穫（花蕾径12cm）の見通し</div><div class="big">${fmtMD(c.harvest)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・定植から${days}日／必要な積算の幅による前後：${fmtMD(lo.harvest)}〜${hiTxt}</div>
+${nowLine}<div class="steps">
+<div class="step${today>=plant&&today<=c.bud?" now":""}"><span>出蕾</span><b>${fmtMD(c.bud)}ごろ</b>
+<span class="why">定植から${v.budDays}日（${v.budFixed?"公的試験の値":"仮置き値"}）</span>
+${today>=plant&&today<=c.bud?`<div class="bar"><i style="width:${pct(diffDays(plant,today)/v.budDays*100)}"></i></div>`:""}</div>
+<div class="step${today>c.bud&&today<c.harvest?" now":""}"><span>収穫（花蕾径12cm）</span><b>${fmtMD(c.harvest)}ごろ</b>
+<span class="why">出蕾後の有効積算（5℃基準）が${P.need}℃・日に達する日（幅${P.needLo}〜${P.needHi}℃・日 → ${fmtMD(lo.harvest)}〜${hiTxt}）${c.ttToday!=null?`／いま ${Math.round(c.ttToday)} ℃・日`:""}</span>
+${c.ttToday!=null?`<div class="bar"><i style="width:${pct(c.ttToday/P.need*100)}"></i></div>`:""}</div>
+</div>${partsHTML(c.kinds)}
+${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
+<div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX}`;
+chartBro(T,c,lo,hi,P);
+}
+
+function broReverse(T,want,v,P){
+const r=reverseBroccoli(T,want,v.budDays,P.need,P,2);
+const rl=reverseBroccoli(T,want,v.budDays,P.needLo,P,2),rh=reverseBroccoli(T,want,v.budDays,P.needHi,P,2);
+const head=`<div class="st">${esc(area().name)}・ブロッコリー「${esc(v.name)}」・収穫希望 ${esc(fmtFull(want))}</div>`;
+const fr=x=>x.hit.length?fmtMD(x.hit[0])+(x.hit.length>1?"〜"+fmtMD(x.hit[x.hit.length-1]):""):"該当なし";
+let body;
+if(r.hit.length){
+ const mid=r.hit[Math.floor(r.hit.length/2)];
+ body=`<div>定植日の見通し</div><div class="big">${fr(r)}</div>
+ <div class="range">収穫見通しが希望日の前後2日に入る定植日</div>
+ <div class="st">必要な積算を幅の少ない側／多い側にすると：${fr(rl)}／${fr(rh)}</div>`;
+ const m=+mid.slice(5,7);
+ if(v.springRisk&&m>=2&&m<=5)body+=`<div class="msg err">この品種は春まき（春の定植）でボトニング（早期出蕾）のリスクが高いとされています。</div>`;
+ chartBro(T,simulateBroccoli(T,mid,v.budDays,P.need,P,null),simulateBroccoli(T,mid,v.budDays,P.needLo,P,null),simulateBroccoli(T,mid,v.budDays,P.needHi,P,null),P);
+}else{
+ body=`<div class="big" style="font-size:clamp(26px,7vw,36px)">合う定植日が見つかりません</div>
+ <div class="msg">定植日を${fmtMD(r.from)}〜${fmtMD(r.to)}で動かしても、収穫見通しが希望日の前後2日に入りませんでした${r.near?`（いちばん近いのは ${fmtMD(r.near.p)}定植 → ${fmtMD(r.near.h)}収穫）`:""}。寒い時期は花蕾の肥大が止まるため、時期によっては合わせられません。</div>`;
+ $("fig").hidden=true;
+}
+$("result").innerHTML=`${head}${body}
+<div class="approx">苗の大きさ・作型の適否（ボトニング、高温期の異常花蕾など）はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX}`;
+}
+
+/* ブロッコリーのグラフ：出蕾後の有効積算温度と、収穫に必要な幅 */
+function chartBro(T,c,lo,hi,P){
+lastChart=null;lastChartBro=[T,c,lo,hi,P];
+const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","出蕾後の有効積算温度のグラフ");
+const from=c.plant,to=hi.harvest||lo.harvest&&addDays(lo.harvest,10)||addDays(c.bud,60),n=diffDays(from,to)+1;
+if(n<2){fig.hidden=true;return}
+const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:44,r:12,t:14,b:30},max=300;
+const x=i=>m.l+(W-m.l-m.r)*i/(n-1),y=v=>H-m.b-(H-m.t-m.b)*Math.min(v,max)/max;
+let g="";for(let v=0;v<=max;v+=100)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${v}</text>`;
+g+=`<rect x="${m.l}" width="${W-m.l-m.r}" y="${y(P.needHi)}" height="${y(P.needLo)-y(P.needHi)}" fill="var(--est)" opacity=".18"/>`;
+g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(P.need)}" y2="${y(P.need)}" stroke="var(--est)" stroke-width="2" stroke-dasharray="6 4"/><text x="${m.l+6}" y="${y(P.need)-6}" font-size="13" fill="var(--sub)">収穫の目安 ${P.need}℃・日</text>`;
+let tt=0,seg="",prev=null;
+for(let i=0;i<n;i++){const d=addDays(from,i),r=T[d];if(d>c.bud&&r)tt+=Math.max(0,r.v-P.tb);
+ const pt=[x(i),y(tt)];if(prev&&r)seg+=`<line x1="${prev[0]}" y1="${prev[1]}" x2="${pt[0]}" y2="${pt[1]}" stroke="var(--${r.kind==="gap"?"est":r.kind})" stroke-width="4" stroke-linecap="round"/>`;prev=pt}
+const mark=(d,label,col)=>{const i=diffDays(from,d);if(i<0||i>=n)return "";return `<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="${col}" stroke-dasharray="4 4"/><text x="${x(i)+(i>n*0.8?-4:4)}" y="${m.t+12}" font-size="13" text-anchor="${i>n*0.8?"end":"start"}" fill="${col}">${label}</text>`};
+g+=mark(today,"今日","var(--sub)")+mark(c.bud,"出蕾","var(--fc)");
+g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)}定植</text><text x="${W-m.r}" y="${H-8}" font-size="13" text-anchor="end" fill="var(--sub)">${fmtDate(to)}</text><text x="${(m.l+W-m.r)/2}" y="${H-8}" font-size="13" text-anchor="middle" fill="var(--sub)">出蕾後の有効積算（℃・日）</text>`;
+svg.innerHTML=g+seg;
+}
+let lastChartBro=null;
 let lastChart=null;
 function chart(lat,from,to,v,bulb){
-lastChart=[lat,from,to,v,bulb];
+lastChart=[lat,from,to,v,bulb];lastChartBro=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
 const fig=$("fig"),svg=$("chart");fig.hidden=false;
 const n=diffDays(from,to)+1;if(n<2){fig.hidden=true;return}
 const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:40,r:12,t:14,b:30},lo=9,hiV=15;
@@ -405,9 +566,9 @@ g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)
 svg.innerHTML=g;
 }
 
-function drawAssume(a,el){
+function assumeOnion(){
 const P=ONION;
-$("assume").innerHTML=[
+return [
 `<b>肥大開始</b>：日長が品種の臨界日長以上になり、かつ出芽からの有効積算温度が${P.ttBulb}℃・日以上になった最初の日とします（日長と温度の二重の条件）。臨界日長は熟期区分にもとづく品目一般値の近似で、品種の公表値ではありません。`,
 `<b>日長</b>：ほ場の緯度と日付から計算した日の出〜日の入りの長さ（薄明を含めない）。`,
 `<b>発育零点</b>：${P.tb}℃（品目一般値3〜4℃から）。日平均気温から${P.tb}℃を引いた値を足し合わせ、マイナスの日は0。日平均${P.tCap}℃を超える分は数えません（25℃以上で生育が抑えられるため）。`,
@@ -417,11 +578,11 @@ $("assume").innerHTML=[
 `<b>「幅」</b>：臨界日長を目安の幅の両端に置き換えて計算し直した結果です。気温の年ごとの違いによるずれは含みません。`,
 `<b>気温</b>：第1段階と同じく、これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直すので、日によって予測は動きます。標高補正は −${LAPSE}℃/100m。`,
 `<b>このモデルで扱っていないもの</b>：抽苔・分球、苗の大きさ、土壌水分、施肥、病害、極端な低温・高温の害。品種ごとの肥大開始温度も、定義がはっきりしないため使っていません。`
-].map(t=>`<li>${t}</li>`).join("");
+];
 }
 
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
-new ResizeObserver(()=>{if(!$("fig").hidden&&lastChart)chart(...lastChart)}).observe($("fig"));
+new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro)}).observe($("fig"));
 run();
 }
 </script>
