@@ -139,14 +139,15 @@ var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
-{code:"CRN-01",name:"トウモロコシ"},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ"}
+{code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ"}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
 "BRO-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（出蕾前）"],[5,"出蕾"],[6,"花蕾肥大"],[7,"収穫"]],
 "CAB-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球"],[6,"結球肥大"],[7,"収穫"]],
 "CCB-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球"],[6,"結球肥大"],[7,"収穫"]],
-"LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]]};
+"LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]],
+"CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -470,6 +471,53 @@ for(var p=from;p<=to;p=addDays(p,1)){var s=simulateLettuce(T,p,need2,P,null);
  if(Math.abs(dd)<=tol)hit.push(p);
  if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
 return {from:from,to:to,hit:hit,near:near}}
+/* ==== トウモロコシ（スイートコーン、CRN-01） ====
+   直播が標準のため、この品目の基準日は「播種日」（逆算も播種日を返す）。
+   2過程モデル（DBに積算方式が複数あり数値が直接比較できないため、過程ごとに方式を使い分ける）：
+   (1) 播種〜絹糸抽出：基準温度6℃・上限30℃の有効積算（日平均30℃超は30℃として数える）。
+       根拠：Ellis et al. (1994) Crop Science 34:156-164。播種〜開花（絹糸抽出）区間について、18品種・53播種条件の多地点試験で
+       基準6℃・最適30℃の熱時間が最も変動係数が小さかった。過程と区間が一致し、温帯品種は実質的に日長無感応（同論文）なので日長は扱わない。
+       使わなかった方式：基準10℃・上限30℃（米国Extension、播種〜収穫 約750〜780℃・日）は米国品種での播種〜収穫通しの値、
+       熊本県の有効下限4.3℃（双曲線モデル、播種〜成熟）は供試品種が対象外のため。
+   (2) 絹糸抽出〜収穫：日平均気温の単純積算 525℃（幅500〜550℃）（雪印種苗「雪たね」408号。基準温度は引かない）。
+       平年の高冷地では約23〜25日に相当し、ゴールドラッシュ88の公称「露地マルチで絹糸抽出後23〜25日」とも整合。
+   【品種ごとの (1) の必要量 silk】すべて【公表値なし・仮置き】（2026-11-29 オフライン較正）：
+     - グラビス 790：長野県野菜花き試験場（塩尻750m）露地抑制作型「7月上旬播種」→絹糸抽出 8/19（H26）・8/20（H27）。
+         播種日を7/5と仮定し、塩尻の平年値の概算（松本610mの月平均 -0.4,0.4,4.3,10.4,15.9,19.7,23.6,24.7,20.3,13.6,7.4,2.0 を
+         −0.6℃/100mで750mに換算）で逆算（793）。
+     - 他3品種：カタログの播種〜収穫日数とグラビス（85日）との差をすべて絹糸抽出前の差とみなし、
+         silk＝790×（日数−24）÷（85−24）で換算（24＝絹糸抽出〜収穫の平均的な日数）。
+         ゴールドラッシュ88（88日）830、わくわくコーン82（82日）750、ホワイトコーン（候補品種の公表値88日）830。
+   【発芽の注意】播種可能な最低地温14℃（タキイ種苗）。地温は無いため、播種後7日間の日平均気温の平均が14℃未満なら注意を出す。
+   【使っていないもの】高温障害（35℃以上は最高気温の話で日平均では判定できない）、先端不稔、倒伏、日長。 */
+var CORN={tb:6,cap:30,need2:525,need2Lo:500,need2Hi:550,germT:14,germDays:7,maxDays:160};
+VARIETIES["CRN-01"]=[
+{id:"goldrush88",name:"ゴールドラッシュ88",maker:"サカタのタネ",maturity:"中生",silk:830,catalogDays:88,
+ memo:"イエロー種。甘みが特に強く粒皮がやわらかい。高温期でもしなびにくく収穫適期幅が広い。寒冷地・高冷地で能力を発揮する。トンネル等の早まき栽培には適さない（先端不稔や収量低下を招く）。露地マルチ栽培で絹糸抽出後23〜25日が収穫の目安（メーカー情報）。"},
+{id:"wakuwaku82",name:"わくわくコーン82",maker:"カネコ種苗",maturity:"早生",silk:750,catalogDays:82,
+ memo:"イエロー種。穂が大きく太く、先端稔性良好。発芽・初期生育が良く倒伏に強い。長野県の試験で寒冷地（標高500〜900m）露地抑制作型の有望品種に選定。"},
+{id:"gravis",name:"グラビス",maker:"雪印種苗",maturity:"中早生",silk:790,catalogDays:85,
+ memo:"バイカラー種。甘みがあり果皮が軟らかい。発芽・初期生育の揃いが良好。長野県の試験（塩尻市）で寒冷地露地抑制作型の有望品種に選定、先端不稔が少ない。"},
+{id:"white",name:"ホワイトコーン",maker:"（品種名未確定）",maturity:"中生",silk:830,catalogDays:88,
+ memo:"品種名が確定していないため、候補品種の公表値で計算しています（検証待ち）。白色品種は黄色・バイカラー品種の花粉がかかると黄色粒が混じるため、他品種と300m以上離すか、播種日を14日以上ずらす。"}
+];
+function simulateCorn(T,sow,silkNeed,need2,P,today){
+var a=0,silk=null,harvest=null,ttToday=null,phToday=null,gaps=0,kinds={obs:0,fc:0,est:0,gap:0},g=0,gn=0;
+for(var d=sow;d<=addDays(sow,P.maxDays);d=addDays(d,1)){
+ if(today&&d===today){ttToday=a;phToday=silk?2:1}
+ var r=T[d];if(!r){gaps++;continue}
+ kinds[r.kind]++;if(diffDays(sow,d)<P.germDays){g+=r.v;gn++}
+ if(!silk){a+=Math.max(0,Math.min(r.v,P.cap)-P.tb);if(a>=silkNeed){silk=d;a=0}}
+ else{a+=r.v;if(a>=need2){harvest=d;break}}}
+if(today&&harvest&&today>harvest){ttToday=null;phToday=null}
+return {plant:sow,bud:silk,silk:silk,harvest:harvest,ttToday:ttToday,phToday:phToday,gaps:gaps,kinds:kinds,germMean:gn?g/gn:null}}
+function reverseCorn(T,want,silkNeed,need2,P,tol){
+var from=addDays(want,-160),to=addDays(want,-40),hit=[],near=null;
+for(var p=from;p<=to;p=addDays(p,1)){var s=simulateCorn(T,p,silkNeed,need2,P,null);
+ if(!s.harvest)continue;var dd=diffDays(want,s.harvest);
+ if(Math.abs(dd)<=tol)hit.push(p);
+ if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
+return {from:from,to:to,hit:hit,near:near}}
 </script>
 
 <script>
@@ -486,7 +534,8 @@ const DEF={"ONI-01":{variety:"neoearth",plant:"2026-11-07",harvest:(+today.slice
  "BRO-01":{variety:"sk9-099",plant:"2026-08-05",harvest:today.slice(0,4)+"-10-10"},
  "CAB-01":{variety:"shinshu868",plant:"2026-08-24",harvest:today.slice(0,4)+"-11-07"},
  "CCB-01":{variety:"shinshu-daifuku",plant:"2026-07-20",harvest:today.slice(0,4)+"-09-10"},
- "LET-01":{variety:"shinano-power",plant:"2026-08-20",harvest:today.slice(0,4)+"-10-15"}};
+ "LET-01":{variety:"shinano-power",plant:"2026-08-20",harvest:today.slice(0,4)+"-10-15"},
+ "CRN-01":{variety:"goldrush88",plant:"2026-06-01",harvest:today.slice(0,4)+"-08-20"}};
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -541,16 +590,19 @@ pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);p
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
 $("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
-$("dateLabel").textContent=st.mode==="plant"?"定植日":"収穫希望日";
+const sowWord=st.crop==="CRN-01"?"播種":"定植"; // トウモロコシは直播が標準なので基準を「播種日」と表示
+$("dateLabel").textContent=st.mode==="plant"?sowWord+"日":"収穫希望日";
+$("modes").querySelector("[data-m=plant]").innerHTML=`${sowWord}日を入れる<small>→ 収穫日を予測</small>`;
+$("modes").querySelector("[data-m=harvest]").innerHTML=`収穫希望日を入れる<small>→ ${sowWord}日を予測</small>`;
 $("date").value=st.mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01";
-$("assume").innerHTML=(isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01";
+$("assume").innerHTML=(isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
-if(isCab||isHak||isLet){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
+if(isCab||isHak||isLet||isCrn){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
 else if(isBro){if(st.mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
 else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
 else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330)}
@@ -565,7 +617,8 @@ const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
-if(isLet){if(st.mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
+if(isCrn){if(st.mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
+else if(isLet){if(st.mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
 else if(isHak){if(st.mode==="plant")hakForward(T,dv,v,P);else hakReverse(T,dv,v,P)}
 else if(isCab){if(st.mode==="plant")cabForward(T,dv,v,P);else cabReverse(T,dv,v,P)}
 else if(isBro){if(st.mode==="plant")broForward(T,dv,v,P);else broReverse(T,dv,v,P)}
@@ -717,8 +770,8 @@ $("result").innerHTML=`${head}${body}
 
 /* ブロッコリーのグラフ：出蕾後の有効積算温度と、収穫に必要な幅 */
 function chartBro(T,c,lo,hi,P,opt){
-opt=opt||{bud:"出蕾",axis:"出蕾後の有効積算（℃・日）"};
-lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartBro=[T,c,lo,hi,P,opt];
+opt=opt||{bud:"出蕾",axis:"出蕾後の有効積算（℃・日）"};const startWord=opt.start||"定植";
+lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartBro=[T,c,lo,hi,P,opt];
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","出蕾後の有効積算温度のグラフ");
 const from=c.plant,to=hi.harvest||lo.harvest&&addDays(lo.harvest,10)||addDays(c.bud,60),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -732,7 +785,7 @@ for(let i=0;i<n;i++){const d=addDays(from,i),r=T[d];if(d>c.bud&&r)tt+=Math.max(0
  const pt=[x(i),y(tt)];if(prev&&r)seg+=`<line x1="${prev[0]}" y1="${prev[1]}" x2="${pt[0]}" y2="${pt[1]}" stroke="var(--${r.kind==="gap"?"est":r.kind})" stroke-width="4" stroke-linecap="round"/>`;prev=pt}
 const mark=(d,label,col)=>{const i=diffDays(from,d);if(i<0||i>=n)return "";return `<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="${col}" stroke-dasharray="4 4"/><text x="${x(i)+(i>n*0.8?-4:4)}" y="${m.t+12}" font-size="13" text-anchor="${i>n*0.8?"end":"start"}" fill="${col}">${label}</text>`};
 g+=mark(today,"今日","var(--sub)")+mark(c.bud,opt.bud,"var(--fc)");
-g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)}定植</text><text x="${W-m.r}" y="${H-8}" font-size="13" text-anchor="end" fill="var(--sub)">${fmtDate(to)}</text>${W>=560?`<text x="${(m.l+W-m.r)/2}" y="${H-8}" font-size="13" text-anchor="middle" fill="var(--sub)">${opt.axis}</text>`:""}`;
+g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)}${startWord}</text><text x="${W-m.r}" y="${H-8}" font-size="13" text-anchor="end" fill="var(--sub)">${fmtDate(to)}</text>${W>=560?`<text x="${(m.l+W-m.r)/2}" y="${H-8}" font-size="13" text-anchor="middle" fill="var(--sub)">${opt.axis}</text>`:""}`;
 svg.innerHTML=g+seg;
 }
 let lastChartBro=null;
@@ -797,7 +850,7 @@ $("result").innerHTML=`${head}${body}
 /* キャベツのグラフ：定植からの積算と、品種の必要量（幅つき） */
 function chartCab(T,c,lo,hi,v,P){chartCum(T,c,lo,hi,v,P,t=>cabEff(t,P),"定植からの積算（℃・日）");lastChartCab=[T,c,lo,hi,v,P]}
 function chartCum(T,c,lo,hi,v,P,effFn,label){
-lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;
+lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","定植からの積算温度のグラフ");
 const from=c.plant,to=hi.harvest||(c.harvest?addDays(c.harvest,10):addDays(from,P.maxDays)),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -949,9 +1002,75 @@ $("result").innerHTML=`${head}${body}${warn}
 /* レタスのグラフ：結球開始後の日平均気温の積算（ブロッコリーと同じ描き方） */
 function chartLet(T,c,lo,hi,v){chartBro(T,c,lo,hi,{tb:0,need:v.need2,needLo:v.need2Lo,needHi:v.need2Hi},{bud:"結球開始",axis:"結球開始後の日平均気温の積算（℃）"});lastChartBro=null;lastChartLet=[T,c,lo,hi,v]}
 let lastChartLet=null;
+const SRC_CRN=`<li><b>播種〜絹糸抽出の熱時間（基準温度6℃・最適温度30℃）、温帯品種の日長無感応</b>［査読論文］Ellis, R.H. et al. (1994) Crop Science 34(1): 156-164</li>
+<li><b>絹糸抽出後の単純積算気温500〜550℃・収穫の目安</b>［メーカー公称値］雪印種苗「雪たね」408号（2023） <a href="https://www.snowseed.co.jp/wp/wp-content/uploads/seednews/408-03.pdf">snowseed.co.jp</a></li>
+<li><b>寒冷地露地抑制作型の試験（塩尻市、播種日・絹糸抽出期）</b>［公的試験データ］長野県「平成27年度 普及に移す農業技術」寒冷地露地抑制作型におけるスイートコーンの適品種 <a href="https://www.agries-nagano.jp/research_result/4804.html">agries-nagano.jp</a></li>
+<li><b>参考にした他の積算方式</b>［公的試験データ］University of Georgia Cooperative Extension, C1320 (2025) <a href="https://fieldreport.caes.uga.edu/publications/C1320/growing-degree-days-for-sweet-corn-in-southern-georgia/">uga.edu</a>／熊本県 農業研究成果情報 No.1138 <a href="https://www.pref.kumamoto.jp/uploaded/attachment/310833.pdf">pref.kumamoto.jp</a></li>
+<li><b>温度反応（発芽・播種の最低地温など）</b>［メーカー公称値］タキイ種苗「スイートコーンの上手な栽培方法・育て方」 <a href="https://shop.takii.co.jp/s/selection/corn2011.html">takii.co.jp</a></li>
+<li><b>品種の日数・特性</b>［メーカー公称値］サカタのタネ（<a href="https://www.sakataseed.co.jp/product/item/?code=100000371">ゴールドラッシュ88</a>）、カネコ種苗、雪印種苗</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+
+function assumeCorn(){
+const P=CORN;
+return [
+`<b>基準日</b>：トウモロコシは直播が標準のため、播種日から計算します（逆算も播種日を返します）。`,
+`<b>①播種〜絹糸抽出</b>：日平均気温から${P.tb}℃を引いた値を積算し（${P.cap}℃を超える日は${P.cap}℃として数える）、品種ごとの必要量に達した日を絹糸抽出とします。この区間で最もよく当てはまるとされた方式（基準6℃・最適30℃）です。必要量は<b>公表値がないため仮に置いた値</b>で、県内の公的試験の絹糸抽出日と、品種のカタログ日数の差から換算しました。`,
+`<b>②絹糸抽出〜収穫</b>：日平均気温を<b>そのまま</b>積算し、${P.need2}℃（幅${P.need2Lo}〜${P.need2Hi}℃）で収穫の目安とします（メーカー資料の目安）。収穫適期の幅は短く、数日です。`,
+`<b>積算の方式について</b>：トウモロコシの積算温度は、資料によって基準温度や数える区間が違い、数値を直接比べられません。このツールでは区間ごとに上の方式を選んでいます。`,
+`<b>発芽の注意</b>：播種できる最低地温は14℃とされます。地温のデータがないため、播種後${P.germDays}日間の日平均気温の平均が${P.germT}℃未満のときに注意を出します。`,
+`<b>扱っていないもの</b>：高温障害（受粉期の35℃以上）、先端不稔、倒伏、日長（日本の品種はほぼ影響を受けない）。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+]}
+function cornWarn(c,P){return c.germMean!=null&&c.germMean<P.germT?`<div class="msg err">発芽の注意：播種後${P.germDays}日間の日平均気温の平均が約${c.germMean.toFixed(1)}℃で、播種できる最低地温の目安（${P.germT}℃）を下回る見込みです。発芽不良や出芽の遅れに注意してください（このモデルは発芽の遅れを日付に反映していません）。</div>`:""}
+function cornForward(T,sow,v,P){
+const c=simulateCorn(T,sow,v.silk,P.need2,P,today),lo=simulateCorn(T,sow,v.silk,P.need2Lo,P,null),hi=simulateCorn(T,sow,v.silk,P.need2Hi,P,null);
+const head=`<div class="st">${esc(area().name)}・トウモロコシ「${esc(v.name)}」・${esc(fmtFull(sow))}播種</div>`;
+const memo=`<div class="approx">品種メモ：${esc(v.memo)}</div>`;
+if(!c.harvest){$("result").innerHTML=`${head}${cornWarn(c,P)}<div class="msg err">気温が低く、播種から${P.maxDays}日以内に収穫に届かない見込みです。この播種日はこの場所では遅すぎる（または早すぎる）可能性があります。</div>${memo}${APPROX}`;$("fig").hidden=true;return}
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const hiTxt=hi.harvest?fmtMD(hi.harvest):"届かない見込み";
+const stage=c.phToday===1?"栄養生長（絹糸抽出の前）":c.phToday===2?"登熟（絹糸抽出の後）":"";
+const nowLine=today>=sow&&today<c.harvest?`<div class="msg">いまは <b>${stage}</b> の段階（予測上）。播種から${diffDays(sow,today)}日目。</div>`:"";
+$("result").innerHTML=`${head}${cornWarn(c,P)}
+<div>収穫の見通し</div><div class="big">${fmtMD(c.harvest)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・播種から${diffDays(sow,c.harvest)}日／絹糸抽出後の積算の幅による前後：${fmtMD(lo.harvest)}〜${hiTxt}</div>
+${nowLine}<div class="steps">
+<div class="step${c.phToday===1?" now":""}"><span>絹糸抽出</span><b>${fmtMD(c.silk)}ごろ</b>
+<span class="why">播種からの有効積算（${P.tb}℃基準・上限${P.cap}℃）が${v.silk}℃・日（仮置き値）に達する日${c.phToday===1?`／いま ${Math.round(c.ttToday)} ℃・日`:""}</span>
+${c.phToday===1?`<div class="bar"><i style="width:${pct(c.ttToday/v.silk*100)}"></i></div>`:""}</div>
+<div class="step${c.phToday===2?" now":""}"><span>収穫</span><b>${fmtMD(c.harvest)}ごろ</b>
+<span class="why">絹糸抽出からの日平均気温の積算が${P.need2}℃に達する日（絹糸抽出後${diffDays(c.silk,c.harvest)}日、幅${P.need2Lo}〜${P.need2Hi}℃ → ${fmtMD(lo.harvest)}〜${hiTxt}）${c.phToday===2?`／いま ${Math.round(c.ttToday)} ℃`:""}</span>
+${c.phToday===2?`<div class="bar"><i style="width:${pct(c.ttToday/P.need2*100)}"></i></div>`:""}</div>
+</div>${partsHTML(c.kinds)}
+${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
+${memo}${APPROX}`;
+chartCorn(T,c,lo,hi);
+}
+function cornReverse(T,want,v,P){
+const r=reverseCorn(T,want,v.silk,P.need2,P,2),rl=reverseCorn(T,want,v.silk,P.need2Lo,P,2),rh=reverseCorn(T,want,v.silk,P.need2Hi,P,2);
+const head=`<div class="st">${esc(area().name)}・トウモロコシ「${esc(v.name)}」・収穫希望 ${esc(fmtFull(want))}</div>`;
+const fr=x=>x.hit.length?fmtMD(x.hit[0])+(x.hit.length>1?"〜"+fmtMD(x.hit[x.hit.length-1]):""):"該当なし";
+let body,warn="";
+if(r.hit.length){
+ const mid=r.hit[Math.floor(r.hit.length/2)],c=simulateCorn(T,mid,v.silk,P.need2,P,null);warn=cornWarn(c,P);
+ body=`<div>播種日の見通し</div><div class="big">${fr(r)}</div>
+ <div class="range">収穫見通しが希望日の前後2日に入る播種日</div>
+ <div class="st">絹糸抽出後の積算を幅の少ない側／多い側にすると：${fr(rl)}／${fr(rh)}</div>`;
+ chartCorn(T,c,simulateCorn(T,mid,v.silk,P.need2Lo,P,null),simulateCorn(T,mid,v.silk,P.need2Hi,P,null));
+}else{
+ body=`<div class="big" style="font-size:clamp(26px,7vw,36px)">合う播種日が見つかりません</div>
+ <div class="msg">播種日を${fmtMD(r.from)}〜${fmtMD(r.to)}で動かしても、収穫見通しが希望日の前後2日に入りませんでした${r.near?`（いちばん近いのは ${fmtMD(r.near.p)}播種 → ${fmtMD(r.near.h)}収穫）`:""}。</div>`;
+ $("fig").hidden=true;
+}
+$("result").innerHTML=`${head}${body}${warn}
+<div class="approx">作型の適否（早まき・トンネル）、交雑回避、高温障害などはこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX}`;
+}
+/* トウモロコシのグラフ：絹糸抽出後の日平均気温の積算（ブロッコリーと同じ描き方） */
+function chartCorn(T,c,lo,hi){const P=CORN;chartBro(T,c,lo,hi,{tb:0,need:P.need2,needLo:P.need2Lo,needHi:P.need2Hi},{bud:"絹糸抽出",axis:"絹糸抽出後の日平均気温の積算（℃）",start:"播種"});lastChartBro=null;lastChartCrn=[T,c,lo,hi]}
+let lastChartCrn=null;
 let lastChart=null;
 function chart(lat,from,to,v,bulb){
-lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
+lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
 const fig=$("fig"),svg=$("chart");fig.hidden=false;
 const n=diffDays(from,to)+1;if(n<2){fig.hidden=true;return}
 const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:40,r:12,t:14,b:30},lo=9,hiV=15;
@@ -983,7 +1102,7 @@ return [
 }
 
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
-new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet)}).observe($("fig"));
+new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn)}).observe($("fig"));
 run();
 }
 </script>
