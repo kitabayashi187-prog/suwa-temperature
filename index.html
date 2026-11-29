@@ -3,57 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>諏訪地域 気温予測（試作・Claude版）</title>
+<title>生育予測 第2段階（試作・Claude版）</title>
 <style>
 /*
 VOICE: 圃場の記録帳。落ち着いて、数字ははっきり大きく。
-IDEA: 野帳の1ページ — 地区・開始日・積算温度が一目で読める。
-PICTURE: 積算温度の伸びを3色（これまで／天気予報／過去の平均）で描く折れ線。
-COLOUR and TYPE: 白地、濃い緑の文字、予報は橙、推定は灰青。Noto Sans JP。
-LAYOUT: 1列。基準日→地区→日付→結果→グラフ→日別表→出典。
+IDEA: 野帳の1ページ — 場所・品目・品種・基準日を選ぶと、次の節目の日付が一目で読める。
+PICTURE: 日長の曲線と臨界日長の線。交わったところが肥大開始の目安。
+COLOUR and TYPE: 第1段階と同じ。白地、濃い緑、予報は橙、推定は灰青。
+LAYOUT: 1列。基準日→場所→品目→品種→基準→結果→日長グラフ→仮定と出典。
 */
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0f1712);--ink:light-dark(#14261b,#e6efe8);--sub:light-dark(#4d5f53,#a9b9ad);
 --line:light-dark(#d5ded7,#2a3a2f);--panel:light-dark(#f1f6f2,#16231a);
 --obs:light-dark(#2f6b3f,#6fc184);--fc:light-dark(#c45a12,#f0a060);--est:light-dark(#5b7186,#9fb4c8);--warn:light-dark(#9a2a1a,#ff9a85)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
 main{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 48px}
 h1{font-size:clamp(26px,6vw,34px);line-height:1.2;margin:8px 0 4px}
-h2{font-size:22px;margin:28px 0 8px}
+h2{font-size:22px;margin:26px 0 8px}
+h2 .n{display:inline-block;min-width:1.6em;height:1.6em;line-height:1.6em;text-align:center;border-radius:50%;background:var(--obs);color:var(--bg);font-size:16px;margin-right:8px;vertical-align:2px}
 .kijun{background:var(--panel);border:2px solid var(--obs);border-radius:12px;padding:12px 16px;margin:12px 0}
-.kijun b{font-size:22px}
+.kijun b{font-size:20px}
 .kijun .s{color:var(--sub);font-size:16px}
-.areas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-@media(max-width:480px){.areas{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.areas button{font:inherit;font-size:20px;min-height:56px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-.areas button[aria-pressed=true]{border-color:var(--obs);background:var(--obs);color:var(--bg);font-weight:700}
+.btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.btns.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:480px){.btns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btns button{font:inherit;font-size:19px;line-height:1.25;min-height:56px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.btns button small{display:block;font-size:14px;color:var(--sub)}
+.btns button[aria-pressed=true]{border-color:var(--obs);background:var(--obs);color:var(--bg);font-weight:700}
+.btns button[aria-pressed=true] small{color:var(--bg)}
+.btns button:disabled{opacity:.55;cursor:default}
 .st{color:var(--sub);font-size:16px;margin:6px 0 0}
-.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr)}}
 label{display:block;font-size:17px;color:var(--sub)}
 input{font:inherit;font-size:20px;width:100%;min-height:52px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 input:focus,button:focus-visible{outline:3px solid var(--fc);outline-offset:2px}
-.total{font-size:clamp(44px,13vw,72px);font-weight:800;line-height:1.05;margin:4px 0}
-.total small{font-size:22px;font-weight:600}
-.parts{display:grid;gap:6px;margin:10px 0}
-.part{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:var(--panel);font-size:19px}
-.part span:last-child{font-weight:700;white-space:nowrap}
-.sw{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-1px}
-.fig{position:relative;height:300px;margin-top:8px}
+.big{font-size:clamp(34px,10vw,54px);font-weight:800;line-height:1.1;margin:4px 0}
+.big small{font-size:20px;font-weight:600}
+.range{font-size:18px;color:var(--sub)}
+.steps{display:grid;gap:6px;margin:12px 0}
+.step{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 14px;border-radius:10px;background:var(--panel);font-size:18px}
+.step b{white-space:nowrap}
+.step .why{grid-column:1/-1;font-size:15px;color:var(--sub)}
+.step.now{outline:3px solid var(--obs)}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin-top:4px;grid-column:1/-1}
+.bar i{display:block;height:100%;background:var(--obs)}
+.msg{padding:12px 16px;border-radius:10px;background:var(--panel);font-size:18px;margin:8px 0}
+.msg.err{color:var(--warn);border:2px solid var(--warn)}
+.approx{font-size:15px;color:var(--sub);border-left:4px solid var(--est);padding:4px 10px;margin:10px 0}
+.parts{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px;color:var(--sub);margin-top:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.fig{position:relative;height:240px;margin-top:8px}
 .fig[hidden]{display:none}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
-.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:15px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
-.msg{padding:12px 16px;border-radius:10px;background:var(--panel);font-size:18px}
-.msg.err{color:var(--warn);border:2px solid var(--warn)}
 details{margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
 summary{cursor:pointer;font-size:19px;min-height:44px;display:flex;align-items:center}
-.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
-table{border-collapse:collapse;width:100%;font-size:16px}
-th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child,th:nth-child(4),td:nth-child(4){text-align:left}
-thead th{position:sticky;top:0;background:var(--bg)}
 .src{font-size:16px;color:var(--sub)}
 .src li{margin:6px 0}
 a{color:var(--obs)}
@@ -64,216 +67,361 @@ a{color:var(--obs)}
 </head>
 <body>
 <main>
-<h1>諏訪地域の気温予測</h1>
-<p class="st">試作（Claude版）・開くたびに最新のデータで計算し直します</p>
+<h1>生育予測（第2段階）</h1>
+<p class="st">試作（Claude版）・開くたびに最新の気温で計算し直します ／ <a href="temperature.html">気温・積算温度だけを見る（第1段階）</a></p>
 
 <div class="kijun" id="kijun"><b>データを読み込み中…</b></div>
 
-<h2>地区をえらぶ</h2>
-<div class="areas" id="areas"></div>
-<p class="st" id="stationNote"></p>
+<h2><span class="n">1</span>場所</h2>
+<div class="btns" id="areas"></div>
+<p class="st" id="areaNote"></p>
 
-<h2>期間</h2>
-<div class="row">
-<div><label for="start">数えはじめる日</label><input type="date" id="start"></div>
-<div><label for="end">予測したい日</label><input type="date" id="end"></div>
+<h2><span class="n">2</span>品目</h2>
+<div class="btns" id="crops"></div>
+
+<h2><span class="n">3</span>品種</h2>
+<div class="btns two" id="vars"></div>
+
+<h2><span class="n">4</span>基準</h2>
+<div class="btns two" id="modes">
+<button type="button" data-m="plant">定植日を入れる<small>→ 収穫日を予測</small></button>
+<button type="button" data-m="harvest">収穫希望日を入れる<small>→ 定植日を予測</small></button>
 </div>
+<div style="margin-top:10px"><label for="date" id="dateLabel">定植日</label><input type="date" id="date"></div>
 
-<h2>積算温度</h2>
+<h2>結果</h2>
 <div id="result"><div class="msg">計算中…</div></div>
-<div class="fig" id="fig"><svg id="chart" role="img" aria-label="積算温度のグラフ"></svg><div class="tip" id="tip"></div></div>
+<div class="fig" id="fig" hidden><svg id="chart" role="img" aria-label="日長と臨界日長のグラフ"></svg></div>
 
-<details id="dailyBox">
-<summary>日ごとの気温を見る</summary>
-<div class="scroll"><table>
-<thead><tr><th>日付</th><th>平均気温</th><th>積算</th><th>もとにした値</th></tr></thead>
-<tbody id="daily"></tbody>
-</table></div>
+<details>
+<summary>モデルの仮定（どの値をどう使ったか）</summary>
+<ul class="src" id="assume"></ul>
 </details>
 
 <details>
-<summary>計算のしかた・設定</summary>
+<summary>設定</summary>
 <div class="adv">
-<div><label for="base">差し引く温度（℃）</label><input type="number" id="base" step="0.5" value="0"></div>
+<div><label for="elev">ほ場の標高（m）</label><input type="number" id="elev" step="10"></div>
 <div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="5"></div>
 <div><label for="fdays">天気予報を使う日数</label><input type="number" id="fdays" min="1" max="10" value="7"></div>
 </div>
-<ul class="src">
-<li>1日の平均気温から「差し引く温度」を引いた値を足し合わせます（0℃なら平均気温をそのまま足す）。引いた結果がマイナスの日は0として数えます。</li>
-<li>天気予報の先の日は、過去の同じ日の平均気温を、最近の年ほど重くして平均します（例：5年なら去年×5、2年前×4 … 5年前×1）。</li>
-<li>2月29日は、その年に無ければ2月28日の値を使います。</li>
-</ul>
+<p class="st">標高は地区ごとの初期値です。ほ場の標高がわかれば入れ直してください（気温を −0.6℃/100m で補正します）。</p>
 </details>
 
-<h2>データの出典</h2>
-<ul class="src" id="sources">
-<li><b>過去の気温（これまで・過去の平均）</b>：Open-Meteo 過去気象API（ECMWF ERA5／ERA5-Land 再解析などを組み合わせた値）。<a href="https://open-meteo.com/en/docs/historical-weather-api">open-meteo.com</a></li>
-<li><b>天気予報・直近の数日</b>：Open-Meteo 予報API（気象庁 MSM・GSM モデル）。<a href="https://open-meteo.com/en/docs/jma-api">open-meteo.com</a></li>
-<li><b>注意</b>：どちらも観測所の位置・標高で補正したモデル計算値で、<b>アメダスの観測値そのものではありません</b>。アメダスの値とは数度ずれる日があります。</li>
-<li>観測所の位置・標高：気象庁 アメダス地点情報。 Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>
+<h2>出典</h2>
+<ul class="src">
+<li><b>球肥大の光温度モデル（最低温度3〜4℃、日長が主・温度が修飾）</b>［査読論文］Photothermal models to predict onion bulbing, Acta Horticulturae 1118 (2016). <a href="https://www.actahort.org/books/1118/1118_10.htm">actahort.org</a></li>
+<li><b>出芽〜肥大開始の最低積算温度600℃・日（日長閾値と併用）</b>［査読論文］Lancaster, J.E. et al. (1996) Annals of Botany 78: 423–430</li>
+<li><b>熟期区分ごとの肥大開始日長、発芽最低温度4℃、生育・肥大の温度範囲</b>［公的資料］日本種苗協会「タマネギ」 <a href="https://www.jasta.or.jp/active/download/docs/tamanegi.pdf">jasta.or.jp</a></li>
+<li><b>育苗日数、収穫適期（倒伏揃いの1週間後）、肥大開始日長の目安</b>［メーカー公称値］タキイ種苗「タキイのタマネギ栽培マニュアル」 <a href="https://www.takii.co.jp/tsk/manual/tamanegi.html">takii.co.jp</a></li>
+<li><b>品種の熟期・収穫期・育苗日数</b>［メーカー公称値］タキイ種苗 品種カタログ「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000526&hinmoku_cd=ATA&area_cd=5">ネオアース</a>」「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000835&hinmoku_cd=ATA&area_cd=5">ケルたま</a>」</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>
 </ul>
 <button class="btn" id="reload">いま再読み込みする</button>
 </main>
 
-  <script id="core">
-/* ---- 計算の中身（画面とは独立。テスト可能） ---- */
+<script id="core">
+/* ==== 計算の中身（画面とは独立。テスト可能） ==== */
+
+/* --- 地区キー：正キーはアメダス地点。地区は表示名＋（必要なら）緯度・標高を持つ --- */
 var STATIONS={
 suwa:{name:"諏訪",no:"48491",lat:36.045,lon:138.1083,elev:760},
-hara:{name:"原村",no:"48561",lat:35.97,lon:138.22,elev:1017}
+hara:{name:"原村",no:"48561",lat:35.97,lon:138.22,elev:1017},
+iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516}
 };
+/* 高森町（下市田）：高森町にアメダスは無いため、最寄りの「飯田」地点にぶら下げる。
+   緯度・標高は下市田付近の概算（標高は設定で変更可）。気温は地点との標高差を LAPSE で補正。 */
 var AREAS=[
 {id:"suwa-shi",name:"諏訪市",st:"suwa"},
 {id:"okaya",name:"岡谷市",st:"suwa"},
 {id:"shimosuwa",name:"下諏訪町",st:"suwa"},
 {id:"chino",name:"茅野市",st:"suwa"},
 {id:"hara",name:"原村",st:"hara"},
-{id:"fujimi",name:"富士見町",st:"hara"}
+{id:"fujimi",name:"富士見町",st:"hara"},
+{id:"takamori-shimoichida",name:"高森町（下市田）",st:"iida",lat:35.54,elev:450}
 ];
+var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
+
+/* --- 作物キー：英字略号＋連番。品種は属性として分離 --- */
+var CROPS=[
+{code:"ONI-01",name:"タマネギ",ready:true},
+{code:"BRO-01",name:"ブロッコリー"},{code:"CAB-01",name:"キャベツ"},{code:"CCB-01",name:"はくさい"},
+{code:"CRN-01",name:"トウモロコシ"},{code:"LET-01",name:"レタス"},{code:"STR-01",name:"イチゴ"}
+];
+/* 生育ステージ表（段階コード＋名称） */
+var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]]};
+
+/* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
+   tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
+            発芽最低温度4℃（日本種苗協会）と一致する側を選んだ。
+   ttBulb   出芽〜肥大開始の最低積算 600℃・日（Lancaster 1996。日長閾値と同時に満たした時に肥大開始）。
+            ※元論文の基準温度とこのツールの4℃が同じとは限らない。近似。
+   nursery  育苗日数 約55日、発芽日数 約7日（タキイ栽培マニュアル・日本種苗協会の目安）。
+            → 出芽日＝定植日−(55−7)日 と仮置きし、育苗期間もこの地区の気温で積算する。
+   ttMature 肥大開始〜倒伏揃いの積算。【公表値なし・仮置き】550℃・日。
+            平年並みの気温で、中晩生種がカタログの収穫期（中間地 6月上中旬）に入る大きさとして置いた較正値。
+   tCap     日平均25℃を超える分は数えない（25℃以上で生育抑制：日本種苗協会・タキイ）。
+   afterFall 収穫適期＝倒伏揃いの7日後（タキイ栽培マニュアル）。
+   不採用：「肥大開始温度（晩生 約20℃）」は日平均か最高かの定義が不明で、日平均の閾値にすると
+           6月まで肥大しない計算になり実態と合わないため、ゲートに使わない。 */
+var ONION={tb:4,ttBulb:600,nurseryDays:55,emergeDays:7,ttMature:550,tCap:25,afterFall:7};
+
+/* --- 品種（属性）。臨界日長は熟期区分にもとづく品目一般値の近似（品種の公表値ではない） ---
+   ネオアース：中晩生 → 中生13h〜晩生13.5h の範囲。中央13.25h、幅13.0〜13.5h。
+   ケルたま  ：晩生   → 13.5h前後。中央13.5h、幅は「前後」を ±0.25h と仮置き。 */
+var VARIETIES={"ONI-01":[
+{id:"neoearth",name:"ネオアース",maker:"タキイ種苗",maturity:"中晩生",pc:13.25,pcLo:13.0,pcHi:13.5,
+ catalog:"収穫期 6月上中旬（中間地・暖地の秋まき）"},
+{id:"keru",name:"ケルたま",maker:"タキイ種苗",maturity:"晩生",pc:13.5,pcLo:13.25,pcHi:13.75,
+ catalog:"晩生。遅植えは活着不良を招くため避ける。収穫は倒伏後1週間をめどに"}
+]};
+
 function ymd(d){return d.toISOString().slice(0,10)}
 function addDays(s,n){var d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return ymd(d)}
-function shiftYear(s,k){ // 同じ月日のk年前（2/29は無ければ2/28）
-var y=+s.slice(0,4)-k,md=s.slice(5);
-if(md==="02-29"){var leap=(y%4===0&&y%100!==0)||y%400===0;if(!leap)md="02-28"}
-return y+"-"+md}
+function diffDays(a,b){return Math.round((new Date(b+"T00:00:00Z")-new Date(a+"T00:00:00Z"))/864e5)}
+function shiftYear(s,k){var y=+s.slice(0,4)-k,md=s.slice(5);
+if(md==="02-29"){var leap=(y%4===0&&y%100!==0)||y%400===0;if(!leap)md="02-28"}return y+"-"+md}
 function todayJST(){return ymd(new Date(Date.now()+9*3600e3))}
-function dailyFromHourly(times,temps){ // 24個そろった日だけ平均
-var acc={};
-for(var i=0;i<times.length;i++){var t=temps[i];if(t==null)continue;var d=times[i].slice(0,10);
-(acc[d]=acc[d]||[]).push(t)}
-var out={};for(var d in acc){if(acc[d].length===24)out[d]=acc[d].reduce(function(a,b){return a+b},0)/24}
-return out}
-function weightedSameDay(date,archive,years){
-var sw=0,s=0,used=[];
-for(var k=1;k<=years;k++){var v=archive[shiftYear(date,k)];
-if(v!=null){var w=years-k+1;s+=w*v;sw+=w;used.push(k)}}
+function dailyFromHourly(times,temps){var acc={};
+for(var i=0;i<times.length;i++){var t=temps[i];if(t==null)continue;var d=times[i].slice(0,10);(acc[d]=acc[d]||[]).push(t)}
+var out={};for(var d in acc){if(acc[d].length===24)out[d]=acc[d].reduce(function(a,b){return a+b},0)/24}return out}
+function weightedSameDay(date,archive,years){var sw=0,s=0,used=0;
+for(var k=1;k<=years;k++){var v=archive[shiftYear(date,k)];if(v!=null){var w=years-k+1;s+=w*v;sw+=w;used++}}
 return sw?{v:s/sw,used:used}:null}
-/* kind: obs=これまで, fc=天気予報, est=過去の平均から推定 */
-function buildSeries(o){
-// o: {start,end,today,archive:{date:v},fcPast:{date:v},fcFuture:{date:v},years,fdays,base}
-var rows=[],cum=0,sum={obs:0,fc:0,est:0},n={obs:0,fc:0,est:0},missing=[];
-var lastFc=addDays(o.today,o.fdays-1);
-for(var d=o.start;d<=o.end;d=addDays(d,1)){
-var v=null,kind=null,note="";
-if(d<o.today){
-if(o.archive[d]!=null){v=o.archive[d];kind="obs";note="過去の値（再解析）"}
-else if(o.fcPast[d]!=null){v=o.fcPast[d];kind="obs";note="過去の値（予報モデル）"}
-}else if(d<=lastFc&&o.fcFuture[d]!=null){v=o.fcFuture[d];kind="fc";note="天気予報"}
-if(v==null&&d>=o.today){var w=weightedSameDay(d,o.archive,o.years);
-if(w){v=w.v;kind="est";note="過去"+w.used.length+"年の平均"}}
-if(v==null){missing.push(d);rows.push({d:d,v:null,kind:null,cum:cum,note:"データなし"});continue}
-var add=Math.max(0,v-o.base);cum+=add;sum[kind]+=add;n[kind]++;
-rows.push({d:d,v:v,kind:kind,add:add,cum:cum,note:note})}
-return {rows:rows,total:cum,sum:sum,n:n,missing:missing}}
+
+/* 日長（時間）：日の出〜日の入り。太陽中心が地平線下0.833°（大気差・視半径）。薄明は含めない。
+   赤緯は Spencer(1971) の近似式。 */
+function dayLength(lat,s){
+var d=new Date(s+"T00:00:00Z"),y=d.getUTCFullYear(),n=Math.round((d-Date.UTC(y,0,1))/864e5)+1;
+var g=2*Math.PI/365*(n-1),r=Math.PI/180;
+var dec=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+var c=(Math.sin(-0.833*r)-Math.sin(lat*r)*Math.sin(dec))/(Math.cos(lat*r)*Math.cos(dec));
+c=Math.max(-1,Math.min(1,c));return 2*Math.acos(c)/r/15}
+
+/* 気温の日別系列。第1段階と同じ使い分け：今日より前＝実測（再解析、無ければ予報モデルの過去値）、
+   今日〜予報日数＝天気予報、それ以降＝過去N年同日の加重平均（直近年ほど重い）。
+   corr＝地区の標高補正（℃）を全日に加える。 */
+function buildTemps(o){ // {start,end,today,archive,fcPast,fcFuture,years,fdays,corr}
+var out={},lastFc=addDays(o.today,o.fdays-1);
+for(var d=o.start;d<=o.end;d=addDays(d,1)){var v=null,kind=null;
+if(d<o.today){if(o.archive[d]!=null){v=o.archive[d];kind="obs"}else if(o.fcPast[d]!=null){v=o.fcPast[d];kind="obs"}}
+else if(d<=lastFc&&o.fcFuture[d]!=null){v=o.fcFuture[d];kind="fc"}
+if(v==null){var w=weightedSameDay(d,o.archive,o.years);if(w){v=w.v;kind=d<o.today?"gap":"est"}}
+if(v!=null)out[d]={v:v+o.corr,kind:kind}}
+return out}
+
+/* 順計算：定植日 → 肥大開始 → 倒伏揃い → 収穫適期
+   肥大開始＝（日長 ≥ 臨界日長）かつ（出芽からの有効積算 ≥ ttBulb）を両方満たした最初の日（定植日以降）。
+   以後は有効積算が ttMature に達した日を倒伏揃い、その afterFall 日後を収穫適期とする。 */
+function simulateOnion(T,plant,lat,pc,P,today){
+var emerge=addDays(plant,-(P.nurseryDays-P.emergeDays));
+var tt=0,ttB=0,ttDate=null,dlDate=null,bulb=null,fall=null,ttAtPlant=0,ttToday=null,ttBToday=null,gaps=0;
+var kinds={obs:0,fc:0,est:0,gap:0},end=addDays(plant,330);
+for(var d=emerge;d<=end;d=addDays(d,1)){
+if(today&&d===today){ttToday=tt;ttBToday=bulb?ttB:null}
+var r=T[d];if(!r){gaps++;continue}
+var eff=Math.max(0,Math.min(r.v,P.tCap)-P.tb);
+if(d>=plant)kinds[r.kind]++;
+if(!bulb){tt+=eff;if(d<plant)ttAtPlant=tt;
+ if(ttDate==null&&tt>=P.ttBulb)ttDate=d;
+ if(d>=plant&&dlDate==null&&dayLength(lat,d)>=pc&&diffDays(plant,d)>30)dlDate=d;
+ if(d>=plant&&ttDate&&dlDate)bulb=d;}
+else{ttB+=eff;if(ttB>=P.ttMature){fall=d;break}}}
+return {emerge:emerge,plant:plant,ttAtPlant:ttAtPlant,ttDate:ttDate,dlDate:dlDate,bulb:bulb,
+ limit:bulb?(ttDate>dlDate?"温度":"日長"):null,fall:fall,harvest:fall?addDays(fall,P.afterFall):null,
+ ttToday:ttToday,ttBToday:ttBToday,gaps:gaps,kinds:kinds}}
+/* 注：dlDate の「定植から30日以上」は、秋のまだ日長が長い時期（9月定植など）に
+   日長条件を満たしたと誤判定しないための安全策。秋植えでは日長は冬至まで短くなる一方なので結果は変わらない。 */
+
+/* 逆算：収穫希望日 → 定植日
+   定植日を前年 9/20〜12/20 で1日ずつ動かして順計算し、収穫適期が希望日±tol日に入る定植日を集める。 */
+function reverseOnion(T,want,lat,pc,P,tol){
+var y=+want.slice(0,4)-1,from=y+"-09-20",to=y+"-12-20",list=[],hit=[];
+for(var p=from;p<=to;p=addDays(p,1)){var s=simulateOnion(T,p,lat,pc,P,null);
+if(s.harvest){list.push({p:p,h:s.harvest,limit:s.limit});if(Math.abs(diffDays(want,s.harvest))<=tol)hit.push(p)}}
+var hs=list.map(function(x){return x.h}).sort();
+return {from:from,to:to,hit:hit,hMin:hs[0]||null,hMax:hs[hs.length-1]||null,list:list}}
 </script>
 
 <script>
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LS="suwa-kion-v1";
+const LS="agritech-stage2-v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
 const today=todayJST();
-const st={area:saved.area||"suwa-shi",start:saved.start||(today.slice(0,4)+"-04-01"),
-end:saved.end||addDays(today,60),base:saved.base??0,years:saved.years||5,fdays:saved.fdays||7};
-if(st.start>st.end)st.end=addDays(st.start,60);
-const cache={};let fetchedAt=null,lastErr=null;
-
+const st=Object.assign({area:"takamori-shimoichida",crop:"ONI-01",variety:"neoearth",mode:"plant",
+ plantDate:"2026-11-07",harvestDate:(+today.slice(0,4)+1)+"-06-15",years:5,fdays:7,elev:{}},saved);
+if(typeof st.elev!=="object"||!st.elev)st.elev={};
+const cache={};
 function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
-function fmtDate(s){const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"}
-function fmtFull(s){return s.slice(0,4)+"年"+fmtDate(s)}
+const fmtDate=s=>{const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"};
+const fmtFull=s=>s.slice(0,4)+"年"+fmtDate(s);
+const fmtMD=s=>s?fmtDate(s):"—";
+const area=()=>AREAS.find(a=>a.id===st.area)||AREAS[0];
+const station=()=>STATIONS[area().st];
+const elevOf=a=>st.elev[a.id]!=null&&st.elev[a.id]!==""?Number(st.elev[a.id]):(a.elev!=null?a.elev:STATIONS[a.st].elev);
+const latOf=a=>a.lat!=null?a.lat:STATIONS[a.st].lat;
+const vars=()=>VARIETIES[st.crop]||[];
+const variety=()=>vars().find(v=>v.id===st.variety)||vars()[0];
 
-$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${a.name}</button>`).join("");
+/* ---- 画面の部品 ---- */
+$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${esc(a.name)}</button>`).join("");
+$("crops").innerHTML=CROPS.map(c=>`<button type="button" data-id="${c.code}" ${c.ready?"":"disabled"}>${esc(c.name)}${c.ready?"":"<small>準備中</small>"}</button>`).join("");
+function drawVars(){$("vars").innerHTML=vars().map(v=>`<button type="button" data-id="${v.id}">${esc(v.name)}<small>${esc(v.maturity)}</small></button>`).join("")}
+drawVars();
 $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;save();run()});
-for(const k of ["start","end","base","years","fdays"]){
-$(k).value=st[k];
-$(k).addEventListener("change",()=>{let v=$(k).value;if(k!=="start"&&k!=="end")v=Number(v);
-if(k==="years")v=Math.min(10,Math.max(1,v|0||5));if(k==="fdays")v=Math.min(10,Math.max(1,v|0||7));
-st[k]=v;$(k).value=v;save();run()})}
+$("crops").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;st.crop=b.dataset.id;drawVars();save();run()});
+$("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.variety=b.dataset.id;save();run()});
+$("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.m;save();run()});
+$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(st.mode==="plant")st.plantDate=v;else st.harvestDate=v;save();run()});
+$("elev").addEventListener("change",()=>{const v=$("elev").value;st.elev[st.area]=v===""?null:Number(v);save();run()});
+for(const k of ["years","fdays"]){$(k).value=st[k];$(k).addEventListener("change",()=>{let v=Number($(k).value)|0;
+ v=k==="years"?Math.min(10,Math.max(1,v||5)):Math.min(10,Math.max(1,v||7));st[k]=v;$(k).value=v;save();run()})}
 $("reload").addEventListener("click",()=>{for(const k in cache)delete cache[k];run()});
 
 async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status+" "+url.split("?")[0]);
 const j=await r.json();if(j.error)throw new Error(j.reason||"API error");return j}
-
-async function load(stKey,from){
+async function load(stKey,from){ // 第1段階と同じ取得方法（地点の座標・標高をOpen-Meteoに渡す）
 const key=stKey+"|"+from+"|"+st.fdays;if(cache[key])return cache[key];
 const s=STATIONS[stKey],q=`latitude=${s.lat}&longitude=${s.lon}&elevation=${s.elev}&timezone=Asia%2FTokyo`;
 const yest=addDays(today,-1);
 const [ar,fc]=await Promise.all([
 getJSON(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${from}&end_date=${yest}&daily=temperature_2m_mean`),
-getJSON(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m&models=jma_seamless&past_days=14&forecast_days=${Math.min(11,st.fdays+1)}`)
-]);
+getJSON(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m&models=jma_seamless&past_days=14&forecast_days=${Math.min(11,st.fdays+1)}`)]);
 const archive={};ar.daily.time.forEach((t,i)=>{const v=ar.daily.temperature_2m_mean[i];if(v!=null)archive[t]=v});
 const fcAll=dailyFromHourly(fc.hourly.time,fc.hourly.temperature_2m),fcPast={},fcFuture={};
 for(const d in fcAll)(d<today?fcPast:fcFuture)[d]=fcAll[d];
-const archLast=Object.keys(archive).sort().pop()||null;
-return cache[key]={archive,fcPast,fcFuture,archLast,at:new Date()};
-}
+return cache[key]={archive,fcPast,fcFuture,archLast:Object.keys(archive).sort().pop()||null,at:new Date()}}
+
+function pressed(box,val){for(const b of $(box).children)b.setAttribute("aria-pressed",b.dataset.id===val||b.dataset.m===val)}
 
 async function run(){
-for(const b of $("areas").children)b.setAttribute("aria-pressed",b.dataset.id===st.area);
-const area=AREAS.find(a=>a.id===st.area),s=STATIONS[area.st];
-$("stationNote").textContent=`${area.name}は「${s.name}」観測所（標高${s.elev}m）の位置で計算`;
-if(!st.start||!st.end||st.start>st.end){$("result").innerHTML='<div class="msg err">「数えはじめる日」は「予測したい日」より前にしてください。</div>';return}
-if(st.end>addDays(st.start,366)){$("result").innerHTML='<div class="msg err">期間は1年以内にしてください。</div>';return}
+pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",st.variety);pressed("modes",st.mode);
+const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
+$("elev").value=el;
+$("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。日長は北緯${lat.toFixed(2)}°で計算`;
+$("dateLabel").textContent=st.mode==="plant"?"定植日":"収穫希望日";
+$("date").value=st.mode==="plant"?st.plantDate:st.harvestDate;
+drawAssume(a,el);
+const v=variety(),P=ONION,dv=$("date").value;
+if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
+// 必要な期間：出芽（定植−48日）〜収穫見込み
+let start,end;
+if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
+else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330)}
+if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';$("fig").hidden=true;return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
-// 過去の平均に必要な最古の日
-let from=st.start<today?st.start:today;
-from=shiftYear(from,st.years);
-try{
-const D=await load(area.st,from);fetchedAt=D.at;
-const r=buildSeries({start:st.start,end:st.end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,
-years:st.years,fdays:st.fdays,base:Number(st.base)||0});
-render(r,D,area,s);
-}catch(e){
-$("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
-$("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';
-window.__rows=null;$("fig").hidden=true;$("daily").innerHTML="";
-}
-}
-
-function render(r,D,area,s){
+const from=shiftYear(start<today?start:today,st.years);
+let D;
+try{D=await load(a.st,from)}catch(e){
+ $("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
+ $("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';$("fig").hidden=true;return}
+const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,years:st.years,fdays:st.fdays,corr});
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
-const obsDays=r.rows.filter(x=>x.kind==="obs"),fcDays=r.rows.filter(x=>x.kind==="fc");
-const lastObs=obsDays.length?obsDays[obsDays.length-1].d:null,lastFc=fcDays.length?fcDays[fcDays.length-1].d:null;
-$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b>
-<div class="s">これまでの値：${lastObs?esc(fmtDate(lastObs))+"まで":"なし"}${D.archLast?"（再解析は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの値：":""}<br>
-天気予報：${lastFc?esc(fmtDate(lastFc))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
-const f=v=>Math.round(v).toLocaleString("ja-JP");
-const parts=[["obs","これまで"],["fc","天気予報"],["est","過去の平均から推定"]].filter(p=>r.n[p[0]]);
-$("result").innerHTML=`<div class="st">${esc(fmtDate(st.start))}から${esc(fmtFull(st.end))}まで（${area.name}）</div>
-<div class="total">${f(r.total)}<small> ℃・日</small></div>
-<div class="parts">${parts.map(p=>`<div class="part"><span><i class="sw" style="background:var(--${p[0]})"></i>${p[1]}（${r.n[p[0]]}日）</span><span>${f(r.sum[p[0]])} ℃・日</span></div>`).join("")}</div>
-${r.missing.length?`<div class="msg err">データが無い日が${r.missing.length}日あります（${esc(fmtDate(r.missing[0]))}など）。その日は0として数えています。</div>`:""}`;
-const lab={obs:"これまで",fc:"天気予報",est:"推定"};
-$("daily").innerHTML=r.rows.slice().reverse().map(x=>`<tr><td>${esc(fmtDate(x.d))}</td><td>${x.v==null?"-":x.v.toFixed(1)+"℃"}</td><td>${f(x.cum)}</td><td style="color:${x.kind?"var(--"+x.kind+")":"inherit"}">${esc(x.note)}</td></tr>`).join("");
-window.__rows=r.rows;$("fig").hidden=false;draw();
+const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
+$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
+if(st.mode==="plant")renderForward(T,dv,lat,v,P);else renderReverse(T,dv,lat,v,P);
 }
 
-const svg=$("chart"),tip=$("tip");
-function draw(){
-const rows=window.__rows;if(!rows||!rows.length){svg.innerHTML="";return}
-const W=svg.clientWidth,H=svg.clientHeight,m={l:W<520?44:56,r:12,t:12,b:32};
-const n=rows.length,raw=Math.max(10,rows[n-1].cum),p10=10**Math.floor(Math.log10(raw/4)),f=raw/4/p10,step=(f<=1?1:f<=2?2:f<=5?5:10)*p10,ticks=Math.ceil(raw/step),max=step*ticks;
-const x=i=>m.l+(W-m.l-m.r)*(n<2?0:i/(n-1)),y=v=>H-m.b-(H-m.t-m.b)*v/max;
-let g="";
-for(let k=0;k<=ticks;k++){const v=step*k;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${v.toLocaleString("ja-JP")}</text>`}
-let seg="",prev=null;
-rows.forEach((r,i)=>{if(i>0){const k=r.kind||prev;seg+=`<line x1="${x(i-1)}" y1="${y(rows[i-1].cum)}" x2="${x(i)}" y2="${y(r.cum)}" stroke="var(--${k||"est"})" stroke-width="4" stroke-linecap="round"/>`}prev=r.kind||prev});
-const ti=rows.findIndex(r=>r.d>=todayJST());
-if(ti>0)g+=`<line x1="${x(ti)}" x2="${x(ti)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--sub)" stroke-dasharray="4 4"/><text x="${x(ti)-6}" y="${H-m.b-8}" font-size="13" text-anchor="end" fill="var(--sub)">今日</text>`;
-const lbl=[0,n-1];if(W>=520)lbl.splice(1,0,Math.floor((n-1)/2));
-g+=[...new Set(lbl)].map(i=>`<text x="${x(i)}" y="${H-8}" font-size="13" fill="var(--sub)" text-anchor="${i===0?"start":i===n-1?"end":"middle"}">${esc(fmtDate(rows[i].d))}</text>`).join("");
-svg.innerHTML=g+seg+`<circle id="dot" r="6" fill="var(--ink)" style="display:none"/><rect x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" id="hit"/>`;
-svg.querySelector("#hit").addEventListener("pointermove",e=>{
-const b=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left-m.l)/(W-m.l-m.r)*(n-1)))),r=rows[i];
-const dot=svg.querySelector("#dot");dot.style.display="";dot.setAttribute("cx",x(i));dot.setAttribute("cy",y(r.cum));
-tip.style.display="block";tip.textContent=`${fmtDate(r.d)}：${Math.round(r.cum)} ℃・日（${r.note}）`;
-const tx=Math.min(Math.max(0,x(i)-tip.offsetWidth/2),W-tip.offsetWidth);tip.style.left=tx+"px";tip.style.top=Math.max(0,y(r.cum)-40)+"px";});
-svg.querySelector("#hit").addEventListener("pointerleave",()=>{tip.style.display="none";svg.querySelector("#dot").style.display="none"});
+const APPROX='<div class="approx">この結果は<b>品目一般値による近似・検証待ち</b>です。品種ごとの公表値がない部分を品目の一般的な値で補い、さらに一部は仮に置いた値を使っています（「モデルの仮定」参照）。現地の観察で確かめながら直していく前提の数字です。</div>';
+const KIND={obs:"実測",fc:"天気予報",est:"過去の平均"};
+function partsHTML(k){return `<div class="parts">収穫までの気温の内訳：${["obs","fc","est"].filter(x=>k[x]).map(x=>`<span><i class="sw" style="background:var(--${x})"></i>${KIND[x]} ${k[x]}日</span>`).join("")}</div>`}
+
+function renderForward(T,plant,lat,v,P){
+const m=plant.slice(5,7);
+const warn=(m>="09"&&m<="12")?"":'<div class="msg err">このモデルは秋植え（9〜12月定植）を想定しています。それ以外の定植日では結果を信用しないでください。</div>';
+const c=simulateOnion(T,plant,lat,v.pc,P,today),lo=simulateOnion(T,plant,lat,v.pcLo,P,null),hi=simulateOnion(T,plant,lat,v.pcHi,P,null);
+if(!c.harvest){$("result").innerHTML=warn+'<div class="msg err">収穫までの見通しを計算できませんでした（気温データが足りないか、条件を満たしませんでした）。</div>';$("fig").hidden=true;return}
+// いまの段階
+let stage,stageCode;
+if(today<plant){stageCode=2;stage="定植前（育苗中）"}
+else if(!c.bulb||today<c.bulb){stageCode=4;stage="葉の生育（球肥大の前）"}
+else if(today<c.fall){stageCode=5;stage="球肥大"}
+else if(today<c.harvest){stageCode=6;stage="倒伏"}
+else{stageCode=7;stage="収穫適期以降"}
+const ttNow=c.ttToday!=null?c.ttToday:null;
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const dlNow=dayLength(lat,today);
+const rng=(a,b)=>a&&b&&a!==b?`（幅：${fmtMD(a<b?a:b)}〜${fmtMD(a<b?b:a)}）`:"";
+const nowLine=today>=plant&&today<c.harvest?`<div class="msg">いまは <b>${esc(stage)}</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+let steps=`
+<div class="step${stageCode===4?" now":""}"><span>肥大開始</span><b>${fmtMD(c.bulb)}ごろ</b>
+<span class="why">日長が${v.pc}時間（この品種の熟期区分の目安）に届く日：${fmtMD(c.dlDate)}${rng(lo.dlDate,hi.dlDate)}／温度の条件（出芽から${P.ttBulb}℃・日）を満たす日：${fmtMD(c.ttDate)}。→ 遅い方の「${c.limit}」で決まる見込み</span>
+${ttNow!=null&&(!c.bulb||today<c.bulb)?`<span class="why">温度の進み：出芽から ${Math.round(ttNow)} ／ ${P.ttBulb} ℃・日${ttNow>=P.ttBulb?"（温度の条件は達成。あとは日長待ち）":""}（育苗期の推定 ${Math.round(c.ttAtPlant)} を含む）・きょうの日長 ${dlNow.toFixed(1)} 時間</span><div class="bar"><i style="width:${pct(ttNow/P.ttBulb*100)}"></i></div>`:""}
+</div>
+<div class="step${stageCode===5?" now":""}"><span>倒伏揃い</span><b>${fmtMD(c.fall)}ごろ</b>
+<span class="why">肥大開始から積算${P.ttMature}℃・日（仮置き値）に達する日${rng(lo.fall,hi.fall)}</span>
+${c.ttBToday!=null?`<div class="bar"><i style="width:${pct(c.ttBToday/P.ttMature*100)}"></i></div>`:""}</div>
+<div class="step${stageCode===6||stageCode===7?" now":""}"><span>収穫適期</span><b>${fmtMD(c.harvest)}ごろ</b>
+<span class="why">倒伏揃いの${P.afterFall}日後${rng(lo.harvest,hi.harvest)}</span></div>`;
+$("result").innerHTML=`${warn}<div class="st">${esc(area().name)}・タマネギ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>
+<div>収穫適期の見通し</div><div class="big">${fmtMD(c.harvest)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年／臨界日長の幅による前後：${fmtMD(lo.harvest)}〜${fmtMD(hi.harvest)}</div>
+${nowLine}<div class="steps">${steps}</div>${partsHTML(c.kinds)}
+${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
+<div class="approx">品種の目安（カタログ）：${esc(v.catalog)}</div>${APPROX}`;
+chart(lat,plant,c.harvest,v,c.bulb);
 }
-const ro=new ResizeObserver(draw);ro.observe(svg);
-document.addEventListener("visibilitychange",()=>{ // 開き直したとき日付が変わっていれば再計算
-if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
+
+function renderReverse(T,want,lat,v,P){
+const r=reverseOnion(T,want,lat,v.pc,P,3);
+const rl=reverseOnion(T,want,lat,v.pcLo,P,3),rh=reverseOnion(T,want,lat,v.pcHi,P,3);
+if(!r.list.length){$("result").innerHTML='<div class="msg err">計算できませんでした（気温データが足りません）。</div>';$("fig").hidden=true;return}
+const head=`<div class="st">${esc(area().name)}・タマネギ「${esc(v.name)}」・収穫希望 ${esc(fmtFull(want))}</div>`;
+const span=`<div class="msg">定植日を${fmtMD(r.from)}〜${fmtMD(r.to)}で動かしたときの収穫適期の見通し：<b>${fmtMD(r.hMin)}〜${fmtMD(r.hMax)}</b>。このモデルでは収穫期は主に日長（暦）で決まるため、定植日を動かしても収穫日はあまり動きません。</div>`;
+let body;
+if(r.hit.length){
+ body=`<div>定植日の見通し</div><div class="big">${fmtMD(r.hit[0])}${r.hit.length>1?"〜"+fmtMD(r.hit[r.hit.length-1]):""}</div>
+ <div class="range">収穫適期が希望日の前後3日に入る定植日の範囲（${r.hit.length}日分）</div>
+ <div class="msg">要点：定植が<b>${fmtMD(r.hit[r.hit.length-1])}より遅い</b>と、温度の条件が間に合わず収穫が希望日より遅れる見込みです。それより早い定植では、収穫日はほぼ日長で決まります。</div>
+ <div class="st">臨界日長を目安の幅の短い側／長い側にすると：${rl.hit.length?fmtMD(rl.hit[0])+"〜"+fmtMD(rl.hit[rl.hit.length-1]):"該当なし"}／${rh.hit.length?fmtMD(rh.hit[0])+"〜"+fmtMD(rh.hit[rh.hit.length-1]):"該当なし"}</div>`;
+}else{
+ const early=want<r.hMin;
+ body=`<div class="big" style="font-size:clamp(26px,7vw,36px)">定植日では合わせられません</div>
+ <div class="msg">希望日は、この品種の見通し（${fmtMD(r.hMin)}〜${fmtMD(r.hMax)}）より${early?"早い":"遅い"}です。${early?"より早生の品種を選ぶ":"より晩生の品種を選ぶ、または収穫を遅らせる"}ことを検討してください。</div>`;
+}
+$("result").innerHTML=`${head}${body}${span}
+<div class="approx">苗の大きさ・抽苔・活着など、定植適期そのものはこのモデルでは判断していません。品種の目安（カタログ）：${esc(v.catalog)}</div>${APPROX}`;
+const p=r.hit.length?r.hit[0]:r.from;chart(lat,p,addDays(want,0),v,null);
+}
+
+/* 日長グラフ：定植〜収穫の日長と臨界日長の線 */
+let lastChart=null;
+function chart(lat,from,to,v,bulb){
+lastChart=[lat,from,to,v,bulb];
+const fig=$("fig"),svg=$("chart");fig.hidden=false;
+const n=diffDays(from,to)+1;if(n<2){fig.hidden=true;return}
+const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:40,r:12,t:14,b:30},lo=9,hiV=15;
+const x=i=>m.l+(W-m.l-m.r)*i/(n-1),y=h=>H-m.b-(H-m.t-m.b)*(h-lo)/(hiV-lo);
+let g="";for(let h=lo;h<=hiV;h+=2)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(h)}" y2="${y(h)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(h)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${h}h</text>`;
+let pts="";for(let i=0;i<n;i++)pts+=`${x(i).toFixed(1)},${y(dayLength(lat,addDays(from,i))).toFixed(1)} `;
+g+=`<rect x="${m.l}" width="${W-m.l-m.r}" y="${y(v.pcHi)}" height="${y(v.pcLo)-y(v.pcHi)}" fill="var(--est)" opacity=".18"/>`;
+g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v.pc)}" y2="${y(v.pc)}" stroke="var(--est)" stroke-width="2" stroke-dasharray="6 4"/><text x="${m.l+6}" y="${y(v.pc)-6}" font-size="13" fill="var(--sub)">臨界日長の目安 ${v.pc}h</text>`;
+g+=`<polyline points="${pts}" fill="none" stroke="var(--obs)" stroke-width="4" stroke-linejoin="round"/>`;
+const mark=(d,label,col)=>{const i=diffDays(from,d);if(i<0||i>=n)return "";return `<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="${col}" stroke-dasharray="4 4"/><text x="${x(i)+(i>n*0.8?-4:4)}" y="${m.t+12}" font-size="13" text-anchor="${i>n*0.8?"end":"start"}" fill="${col}">${label}</text>`};
+g+=mark(today,"今日","var(--sub)");if(bulb)g+=mark(bulb,"肥大開始","var(--fc)");
+g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)}</text><text x="${W-m.r}" y="${H-8}" font-size="13" text-anchor="end" fill="var(--sub)">${fmtDate(to)}</text><text x="${(m.l+W-m.r)/2}" y="${H-8}" font-size="13" text-anchor="middle" fill="var(--sub)">日長（日の出〜日の入り）</text>`;
+svg.innerHTML=g;
+}
+
+function drawAssume(a,el){
+const P=ONION;
+$("assume").innerHTML=[
+`<b>肥大開始</b>：日長が品種の臨界日長以上になり、かつ出芽からの有効積算温度が${P.ttBulb}℃・日以上になった最初の日とします（日長と温度の二重の条件）。臨界日長は熟期区分にもとづく品目一般値の近似で、品種の公表値ではありません。`,
+`<b>日長</b>：ほ場の緯度と日付から計算した日の出〜日の入りの長さ（薄明を含めない）。`,
+`<b>発育零点</b>：${P.tb}℃（品目一般値3〜4℃から）。日平均気温から${P.tb}℃を引いた値を足し合わせ、マイナスの日は0。日平均${P.tCap}℃を超える分は数えません（25℃以上で生育が抑えられるため）。`,
+`<b>育苗期間</b>：出芽日＝定植日の${P.nurseryDays-P.emergeDays}日前（育苗約${P.nurseryDays}日・発芽約${P.emergeDays}日の目安）と仮定し、育苗中もこの地区の気温で積算します。苗床の実際の気温とは違う場合があります。`,
+`<b>肥大開始〜倒伏揃い</b>：積算${P.ttMature}℃・日。<b>公表値がないため仮に置いた値</b>です（平年並みの気温で、中晩生種がカタログの収穫期に入る大きさに合わせました）。品種による差は臨界日長の差だけで表しています。`,
+`<b>収穫適期</b>：倒伏揃いの${P.afterFall}日後（栽培マニュアルの目安）。`,
+`<b>「幅」</b>：臨界日長を目安の幅の両端に置き換えて計算し直した結果です。気温の年ごとの違いによるずれは含みません。`,
+`<b>気温</b>：第1段階と同じく、これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直すので、日によって予測は動きます。標高補正は −${LAPSE}℃/100m。`,
+`<b>このモデルで扱っていないもの</b>：抽苔・分球、苗の大きさ、土壌水分、施肥、病害、極端な低温・高温の害。品種ごとの肥大開始温度も、定義がはっきりしないため使っていません。`
+].map(t=>`<li>${t}</li>`).join("");
+}
+
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
+new ResizeObserver(()=>{if(!$("fig").hidden&&lastChart)chart(...lastChart)}).observe($("fig"));
 run();
 }
 </script>
