@@ -102,7 +102,7 @@ a{color:var(--obs)}
 <summary>設定</summary>
 <div class="adv">
 <div><label for="elev">ほ場の標高（m）</label><input type="number" id="elev" step="10"></div>
-<div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="5"></div>
+<div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="3"></div>
 <div><label for="fdays">天気予報を使う日数</label><input type="number" id="fdays" min="1" max="10" value="7"></div>
 </div>
 <p class="st">標高は地区ごとの初期値です。ほ場の標高がわかれば入れ直してください（気温を −0.6℃/100m で補正します）。</p>
@@ -582,7 +582,11 @@ const LS="agritech-stage2-v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
 const today=todayJST();
 const st=Object.assign({area:"takamori-shimoichida",crop:"ONI-01",variety:"neoearth",mode:"plant",
- years:5,fdays:7,elev:{}},saved);
+ years:3,fdays:7,elev:{}},saved);
+/* 過去年平均の方式：S2（直近3年・線形重み 3:2:1）を既定とする（2026-11-30 変更。飯田・諏訪のヒンドキャスト検証で積算誤差が最小）。
+   以前の版は「平均に使う年数」を常に保存していたため、旧既定の5が保存されている端末がある。
+   方式の切り替えを反映させるため、切り替え前の保存値は一度だけ既定の3に戻す（以後の利用者の設定は保持）。 */
+if(st.avgMethod!=="S2"){st.years=3;st.avgMethod="S2"}
 /* 日付と品種は品目ごとに持つ（v1の保存値はタマネギのものとして引き継ぐ） */
 const DEF={"ONI-01":{variety:"neoearth",plant:"2026-11-07",harvest:(+today.slice(0,4)+1)+"-06-15"},
  "BRO-01":{variety:"sk9-099",plant:"2026-08-05",harvest:today.slice(0,4)+"-10-10"},
@@ -638,6 +642,8 @@ const fcAll=dailyFromHourly(fc.hourly.time,fc.hourly.temperature_2m),fcPast={},f
 for(const d in fcAll)(d<today?fcPast:fcFuture)[d]=fcAll[d];
 return cache[key]={archive,fcPast,fcFuture,archLast:Object.keys(archive).sort().pop()||null,at:new Date()}}
 
+/* 過去年平均の根拠表示：直近N年の同じ日を、新しい年ほど重みを大きくして平均（重み N:…:1） */
+function avgText(){const n=st.years,w=[];for(let k=n;k>=1;k--)w.push(k);return n>1?`直近${n}年の同じ日の気温を、新しい年ほど重みを大きくして平均（重み ${w.join(":")}、去年が最大）`:"去年の同じ日の気温"}
 function pressed(box,val){for(const b of $(box).children)b.setAttribute("aria-pressed",b.dataset.id===val||b.dataset.m===val)}
 
 async function run(){
@@ -672,7 +678,7 @@ try{D=await load(a.st,from)}catch(e){
 const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,years:st.years,fdays:st.fdays,corr});
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
-$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
+$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
 if(isStr){if(st.mode==="plant")strForward(T,dv,v,P);else strReverse(T,dv,v,P)}
 else if(isCrn){if(st.mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
 else if(isLet){if(st.mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
@@ -767,7 +773,7 @@ return [
 `<b>定植〜出蕾の日数</b>：公表値のある品種はその値、ない品種は<b>仮に置いた値</b>です。公表されている定植（または播種）から収穫までの日数に、試験地の平年気温で合計が合うよう逆算しました。播種基準の値しかない品種は、育苗日数も仮定しています。`,
 `<b>冷涼地・時期による注意</b>：出蕾までの日数一定は暖かい地域の試験で確かめられた性質です。高温は出蕾を遅らせるとされ、涼しい場所・時期では実際の出蕾が早まる可能性があります。`,
 `<b>扱っていないもの</b>：日長、25℃以上での生育の抑制、ボトニング（早期出蕾）、苗の大きさ、生理障害・病害。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 
 function broStage(today,c){
@@ -861,7 +867,7 @@ return [
 `<b>数え始めを定植日にした理由</b>：公的試験の春と夏の定植〜収穫日数に平年気温で当てはめると、育苗期間を含めない方が春と夏で必要量がよく揃ったためです。苗床の温度は場所によって大きく違う、という事情もあります。`,
 `<b>品種ごとの必要量</b>：品種別の公表値はなく、すべて<b>仮に置いた値</b>です。公表されている定植（または播種）から収穫までの日数に、試験地の平年気温で合うよう逆算しました。日数の公表値がない品種や播種からの日数しかない品種は、日数の幅や育苗日数（25日）も仮定しています。「幅」は、公表日数の幅（または仮定した幅）に対応する必要量で計算し直した結果です。`,
 `<b>扱っていないもの</b>：抽だい（低温に感応して花芽ができる性質）、結球の始まり、球重・裂球、病害。寒い時期は積算が進まないため、晩秋の定植では「年内に届かない」と表示されることがあります。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 
 function cabForward(T,plant,v,P){
@@ -943,7 +949,7 @@ return [
 `<b>参考（計算には使っていない値）</b>：冬どり作型の成立目安として「播種〜12月末日の有効積算温度（4℃基準）約850℃・日以上で概ね結球」という公的な値があります。播種から数え、期間を区切った値のため、このツールの計算とは別物です。`,
 `<b>抽苔の注意</b>：ハクサイは種子のころから低温に感応して花芽ができます（平均気温14〜15℃以下・最低気温10℃以下に10日以上で花芽分化）。定植後${P.boltWindow}日間に日平均${P.boltT}℃以下の日が${P.boltDays}日以上ある場合に注意を出します。育苗中の低温は判定していません。日付の予測には反映していません。`,
 `<b>扱っていないもの</b>：病害（23℃以上で軟腐病などが増える）、球重、品種ごとの結球のしかた。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 function boltWarn(c,P){return c.cold>=P.boltDays?`<div class="msg err">定植後${P.boltWindow}日間に、日平均${P.boltT}℃以下の日が${c.cold}日あります（予測を含む）。花芽分化（抽苔）の条件に近い低温です。育苗中の保温や作期を確認してください。</div>`:""}
 
@@ -1006,7 +1012,7 @@ return [
 `<b>抽だい</b>：公的試験の茎長の推定式がある品種・収穫月では、予測した収穫日の茎長を計算し、6cmを超える場合に注意を出します（日付の予測には反映しません）。式のない品種・月は判定していません。推定式は試験地の条件で作られたもので、条件が大きく違う場所・年では誤差が大きくなります。`,
 `<b>高温</b>：結球開始〜収穫に日平均${P.hotT}℃以上の日が${P.hotDays}日以上あると注意を出します（25℃以上で玉の肥大が抑えられ、30℃以上では正常に結球しにくい）。`,
 `<b>扱っていないもの</b>：日長、育苗期間（定植日から数えます）、チップバーン・病害、球重。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 function letWarn(v,c,P){let w="";const st=lettuceStem(v,c);
 if(st)w+=st.y>P.stemLimit?`<div class="msg err">抽だいの注意：公的試験の推定式（${st.m}月どり）では、収穫時の茎長が約${st.y.toFixed(1)}cmで、出荷に問題が出る目安（6cm）を超える見込みです。</div>`:`<div class="msg">抽だいの推定（${st.m}月どりの式）：収穫時の茎長 約${Math.max(0,st.y).toFixed(1)}cm（6cm以下で問題が出にくい目安）。</div>`;
@@ -1076,7 +1082,7 @@ return [
 `<b>積算の方式について</b>：トウモロコシの積算温度は、資料によって基準温度や数える区間が違い、数値を直接比べられません。このツールでは区間ごとに上の方式を選んでいます。`,
 `<b>発芽の注意</b>：播種できる最低地温は14℃とされます。地温のデータがないため、播種後${P.germDays}日間の日平均気温の平均が${P.germT}℃未満のときに注意を出します。`,
 `<b>扱っていないもの</b>：高温障害（受粉期の35℃以上）、先端不稔、倒伏、日長（日本の品種はほぼ影響を受けない）。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 function cornWarn(c,P){return c.germMean!=null&&c.germMean<P.germT?`<div class="msg err">発芽の注意：播種後${P.germDays}日間の日平均気温の平均が約${c.germMean.toFixed(1)}℃で、播種できる最低地温の目安（${P.germT}℃）を下回る見込みです。発芽不良や出芽の遅れに注意してください（このモデルは発芽の遅れを日付に反映していません）。</div>`:""}
 function cornForward(T,sow,v,P){
@@ -1146,7 +1152,7 @@ return [
 `<b>高温の注意</b>：開花後${P.hotWindow}日間に日平均${P.hotT}℃以上の日が${P.hotDays}日以上あると注意を出します（26℃を超えると花数が大きく減り、30℃では花芽が開花前に枯れることがある）。`,
 `<b>対象の作型</b>：春定植（3〜6月）の夏秋どり。秋定植・越冬や促成作型は、休眠や冬の管理を扱っていないため対象外です（逆算もその年の3月1日以降の定植日だけを探します）。`,
 `<b>扱っていないもの</b>：中休み、花房除去などの管理、株の大きさ・苗質、病害、収量。`,
-`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 function strWarn(c,P){return c.hot>=P.hotDays?`<div class="msg err">開花後${P.hotWindow}日間に、日平均${P.hotT}℃以上の日が${c.hot}日あります（外気・予測を含む）。花数の減少や小果に注意してください。</div>`:""}
 function strForward(T,plant,v,P){
@@ -1224,7 +1230,7 @@ return [
 `<b>肥大開始〜倒伏揃い</b>：積算${P.ttMature}℃・日。<b>公表値がないため仮に置いた値</b>です（平年並みの気温で、中晩生種がカタログの収穫期に入る大きさに合わせました）。品種による差は臨界日長の差だけで表しています。`,
 `<b>収穫適期</b>：倒伏揃いの${P.afterFall}日後（栽培マニュアルの目安）。`,
 `<b>「幅」</b>：臨界日長を目安の幅の両端に置き換えて計算し直した結果です。気温の年ごとの違いによるずれは含みません。`,
-`<b>気温</b>：第1段階と同じく、これまで＝実測（再解析）、数日先＝天気予報、それ以降＝過去の同じ日の加重平均。開くたびに計算し直すので、日によって予測は動きます。標高補正は −${LAPSE}℃/100m。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直すので、日によって予測は動きます。標高補正は −${LAPSE}℃/100m。`,
 `<b>このモデルで扱っていないもの</b>：抽苔・分球、苗の大きさ、土壌水分、施肥、病害、極端な低温・高温の害。品種ごとの肥大開始温度も、定義がはっきりしないため使っていません。`
 ];
 }
