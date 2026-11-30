@@ -572,6 +572,28 @@ for(var p=from;p<=to;p=addDays(p,1)){var s=simulateStrawberry(T,p,flowerNeed,nee
  if(Math.abs(dd)<=tol)hit.push(p);
  if(!near||Math.abs(dd)<Math.abs(near.dd))near={p:p,h:s.harvest,dd:dd}}
 return {from:from,to:to,hit:hit,near:near}}
+/* ==== タマネギの定植晩限（2026-11-30 追補2） ====
+   寒冷地では遅植えで越冬前に根が張り切らないと、霜柱で苗が浮き上がって枯れるのが実害の主因（長野県野菜花き試験場の解説）。
+   根の伸長下限温度4℃（宮城県たまねぎ栽培マニュアル）＝既存モデルの発育零点4℃と一致。
+   - 根張り停止日：定植日以降で、日平均気温の5日移動平均が4℃を下回る最初の日。
+       移動平均はその日を含む直前5日（d−4〜d）の平均。定植前の日も含めて天候として扱う。
+   - 根張り積算：定植日から根張り停止日の前日までの有効積算（日平均−4℃、マイナスは0）。気温は既存の系列（実測・予報・過去年平均）をそのまま使う。
+   - 下限値 X＝250℃・日【公表値なし・暫定】。高森町下市田で10/25定植の根張り積算の実績（2021〜2025年で226〜331℃・日）から較正（利用者提供）。
+   - 定植晩限：根張り積算が X 以上になる最後の定植日（その作期の9/1〜12/31の定植日を1日ずつ調べる）。
+   既存の収穫予測（日長ゲート・600・550℃・日）には影響させない。早植え側（大苗による抽苔）は扱わない。 */
+var ONION_ROOT={tb:4,maWindow:4+1,X:250,maxSearch:150};
+function rootStopDate(T,plant,P){ // 根張り停止日
+for(var d=plant;d<=addDays(plant,P.maxSearch);d=addDays(d,1)){var s=0,n=0;
+ for(var k=0;k<P.maWindow;k++){var r=T[addDays(d,-k)];if(r){s+=r.v;n++}}
+ if(n===P.maWindow&&s/n<P.tb)return d}
+return null}
+function rootAccum(T,plant,P){ // 根張り積算
+var stop=rootStopDate(T,plant,P);if(!stop)return {stop:null,acc:null};
+var a=0;for(var d=plant;d<stop;d=addDays(d,1)){var r=T[d];if(r)a+=Math.max(0,r.v-P.tb)}
+return {stop:stop,acc:a}}
+function onionDeadline(T,seasonYear,P){ // 定植晩限（根張り積算≧X の最後の定植日）
+var last=null;for(var p=seasonYear+"-09-01";p<=seasonYear+"-12-31";p=addDays(p,1)){var r=rootAccum(T,p,P);if(r.acc!=null&&r.acc>=P.X)last=p}
+return last}
 </script>
 
 <script>
@@ -666,8 +688,9 @@ if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてくださ�
 let start,end;
 if(isCab||isHak||isLet||isCrn||isStr){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
 else if(isBro){if(st.mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
-else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330)}
-else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330)}
+else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330);
+ const sy=+dv.slice(5,7)>=7?+dv.slice(0,4):+dv.slice(0,4)-1,s0=sy+"-08-27";if(s0<start)start=s0} // 定植晩限の探索用
+else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330);if(y+"-08-27"<start)start=y+"-08-27"}
 if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';$("fig").hidden=true;return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
 const from=shiftYear(start<today?start:today,st.years);
@@ -692,6 +715,15 @@ const APPROX='<div class="approx">この結果は<b>品目一般値による近�
 const KIND={obs:"実測",fc:"天気予報",est:"過去の平均"};
 function partsHTML(k){return `<div class="parts">収穫までの気温の内訳：${["obs","fc","est"].filter(x=>k[x]).map(x=>`<span><i class="sw" style="background:var(--${x})"></i>${KIND[x]} ${k[x]}日</span>`).join("")}</div>`}
 
+/* 定植晩限の表示（タマネギ） */
+function onionRootBlock(T,plant,seasonYear,v){
+const R0=ONION_ROOT,dl=onionDeadline(T,seasonYear,R0),ra=plant?rootAccum(T,plant,R0):null;
+const over=plant&&dl&&plant>dl;
+const warn=over?`<div class="msg err">この定植日は晩限（${fmtMD(dl)}）を超えています。越冬前に根が張り切らず、霜柱で浮き上がって枯れる危険が高くなります。${v.id==="keru"?"ケルたまは遅植えで活着不良を招くとされるため、特に注意してください。":""}</div>`:"";
+const step=`<div class="step${over?" now":""}"><span>定植晩限（目安）</span><b>${dl?fmtMD(dl):"求められません"}</b>
+<span class="why">越冬前の根張りの有効積算（4℃基準）が${R0.X}℃・日（暫定値）以上になる最後の定植日${ra&&ra.acc!=null?`／この定植日の根張り積算 ${Math.round(ra.acc)} ℃・日（根張り停止 ${fmtMD(ra.stop)}ごろ）`:""}</span>
+${ra&&ra.acc!=null?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,ra.acc/R0.X*100))}%"></i></div>`:""}</div>`;
+return {dl:dl,ra:ra,warn:warn,step:step}}
 function renderForward(T,plant,lat,v,P){
 const m=plant.slice(5,7);
 const warn=(m>="09"&&m<="12")?"":'<div class="msg err">このモデルは秋植え（9〜12月定植）を想定しています。それ以外の定植日では結果を信用しないでください。</div>';
@@ -709,7 +741,8 @@ const pct=x=>Math.max(0,Math.min(100,x))+"%";
 const dlNow=dayLength(lat,today);
 const rng=(a,b)=>a&&b&&a!==b?`（幅：${fmtMD(a<b?a:b)}〜${fmtMD(a<b?b:a)}）`:"";
 const nowLine=today>=plant&&today<c.harvest?`<div class="msg">いまは <b>${esc(stage)}</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
-let steps=`
+const RB=onionRootBlock(T,plant,+plant.slice(5,7)>=7?+plant.slice(0,4):+plant.slice(0,4)-1,v);
+let steps=`${RB.step}
 <div class="step${stageCode===4?" now":""}"><span>肥大開始</span><b>${fmtMD(c.bulb)}ごろ</b>
 <span class="why">日長が${v.pc}時間（この品種の熟期区分の目安）に届く日：${fmtMD(c.dlDate)}${rng(lo.dlDate,hi.dlDate)}／温度の条件（出芽から${P.ttBulb}℃・日）を満たす日：${fmtMD(c.ttDate)}。→ 遅い方の「${c.limit}」で決まる見込み</span>
 ${ttNow!=null&&(!c.bulb||today<c.bulb)?`<span class="why">温度の進み：出芽から ${Math.round(ttNow)} ／ ${P.ttBulb} ℃・日${ttNow>=P.ttBulb?"（温度の条件は達成。あとは日長待ち）":""}（育苗期の推定 ${Math.round(c.ttAtPlant)} を含む）・きょうの日長 ${dlNow.toFixed(1)} 時間</span><div class="bar"><i style="width:${pct(ttNow/P.ttBulb*100)}"></i></div>`:""}
@@ -719,7 +752,7 @@ ${ttNow!=null&&(!c.bulb||today<c.bulb)?`<span class="why">温度の進み：出�
 ${c.ttBToday!=null?`<div class="bar"><i style="width:${pct(c.ttBToday/P.ttMature*100)}"></i></div>`:""}</div>
 <div class="step${stageCode===6||stageCode===7?" now":""}"><span>収穫適期</span><b>${fmtMD(c.harvest)}ごろ</b>
 <span class="why">倒伏揃いの${P.afterFall}日後${rng(lo.harvest,hi.harvest)}</span></div>`;
-$("result").innerHTML=`${warn}<div class="st">${esc(area().name)}・タマネギ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>
+$("result").innerHTML=`${warn}<div class="st">${esc(area().name)}・タマネギ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>${RB.warn}
 <div>収穫適期の見通し</div><div class="big">${fmtMD(c.harvest)}<small> ごろ</small></div>
 <div class="range">${esc(c.harvest.slice(0,4))}年／臨界日長の幅による前後：${fmtMD(lo.harvest)}〜${fmtMD(hi.harvest)}</div>
 ${nowLine}<div class="steps">${steps}</div>${partsHTML(c.kinds)}
@@ -745,7 +778,10 @@ if(r.hit.length){
  body=`<div class="big" style="font-size:clamp(26px,7vw,36px)">定植日では合わせられません</div>
  <div class="msg">希望日は、この品種の見通し（${fmtMD(r.hMin)}〜${fmtMD(r.hMax)}）より${early?"早い":"遅い"}です。${early?"より早生の品種を選ぶ":"より晩生の品種を選ぶ、または収穫を遅らせる"}ことを検討してください。</div>`;
 }
-$("result").innerHTML=`${head}${body}${span}
+const RBr=onionRootBlock(T,null,+want.slice(0,4)-1,v),dlr=RBr.dl;
+let dlHtml=`<div class="msg">定植晩限（目安）：<b>${dlr?fmtMD(dlr):"求められません"}</b>（越冬前の根張りの有効積算が${ONION_ROOT.X}℃・日（暫定値）以上になる最後の定植日）</div>`;
+if(dlr&&r.hit.length&&r.hit[r.hit.length-1]>dlr)dlHtml+=`<div class="msg err">逆算した定植日のうち、${fmtMD(addDays(dlr,1))}以降は定植晩限を超えます。越冬前に根が張り切らず、霜柱で浮き上がって枯れる危険が高くなるため、晩限までの定植をおすすめします。${v.id==="keru"?"ケルたまは遅植えで活着不良を招くとされるため、特に注意してください。":""}</div>`;
+$("result").innerHTML=`${head}${body}${dlHtml}${span}
 <div class="approx">苗の大きさ・抽苔・活着など、定植適期そのものはこのモデルでは判断していません。品種の目安（カタログ）：${esc(v.catalog)}</div>${APPROX}`;
 const p=r.hit.length?r.hit[0]:r.from;chart(lat,p,addDays(want,0),v,null);
 }
@@ -755,6 +791,8 @@ const SRC_ONI=`<li><b>球肥大の光温度モデル（最低温度3〜4℃、�
 <li><b>出芽〜肥大開始の最低積算温度600℃・日（日長閾値と併用）</b>［査読論文］Lancaster, J.E. et al. (1996) Annals of Botany 78: 423–430</li>
 <li><b>熟期区分ごとの肥大開始日長、発芽最低温度4℃、生育・肥大の温度範囲</b>［公的資料］日本種苗協会「タマネギ」 <a href="https://www.jasta.or.jp/active/download/docs/tamanegi.pdf">jasta.or.jp</a></li>
 <li><b>育苗日数、収穫適期（倒伏揃いの1週間後）、肥大開始日長の目安</b>［メーカー公称値］タキイ種苗「タキイのタマネギ栽培マニュアル」 <a href="https://www.takii.co.jp/tsk/manual/tamanegi.html">takii.co.jp</a></li>
+<li><b>越冬前の根張り不足による霜柱での浮き上がり（定植晩限の考え方）</b>［公的試験データ］長野県野菜花き試験場の解説</li>
+<li><b>根の伸長下限温度4℃</b>［公的資料］宮城県 たまねぎ栽培マニュアル</li>
 <li><b>品種の熟期・収穫期・育苗日数</b>［メーカー公称値］タキイ種苗 品種カタログ「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000526&hinmoku_cd=ATA&area_cd=5">ネオアース</a>」「<a href="https://www.takii.co.jp/CGI/tsk/shohin/shohin.cgi?breed_seq=00000835&hinmoku_cd=ATA&area_cd=5">ケルたま</a>」</li>
 <li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
 const SRC_BRO=`<li><b>2過程モデル（定植〜出蕾は日数でほぼ一定、出蕾〜花蕾径12cmは有効積算温度 約192.2〜262.2℃・日、発育零点5℃）</b>［公的試験データ］宮城県農業・園芸総合研究所「普及に移す技術」第100号（令和6年度）参5 <a href="https://www.pref.miyagi.jp/documents/20189/r06sankou05.pdf">pref.miyagi.jp</a></li>
@@ -1231,6 +1269,8 @@ return [
 `<b>収穫適期</b>：倒伏揃いの${P.afterFall}日後（栽培マニュアルの目安）。`,
 `<b>「幅」</b>：臨界日長を目安の幅の両端に置き換えて計算し直した結果です。気温の年ごとの違いによるずれは含みません。`,
 `<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直すので、日によって予測は動きます。標高補正は −${LAPSE}℃/100m。`,
+`<b>定植晩限</b>：越冬前の根張りに必要な有効積算温度の下限を250℃・日（基準4℃）と仮定して計算した目安です。公表された基準値ではなく、高森町下市田での適期（10月下旬）定植の実績から較正した暫定値で、現地での検証を前提としています。ケルたまは遅植えで活着不良を招くとされるため、特に注意してください（タキイ種苗カタログ）。`,
+`<b>定植晩限の計算のしかた</b>：定植日から、日平均気温の5日移動平均が4℃を下回る日（根張り停止日）までの、日平均気温から4℃を引いた値の合計を「根張り積算」とし、これが250℃・日以上になる最後の定植日を定植晩限としています。4℃は根の伸びの下限温度で、このツールの発育零点と同じです。`,
 `<b>このモデルで扱っていないもの</b>：抽苔・分球、苗の大きさ、土壌水分、施肥、病害、極端な低温・高温の害。品種ごとの肥大開始温度も、定義がはっきりしないため使っていません。`
 ];
 }
