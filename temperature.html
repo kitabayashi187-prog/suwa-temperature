@@ -95,12 +95,12 @@ a{color:var(--obs)}
 <summary>計算のしかた・設定</summary>
 <div class="adv">
 <div><label for="base">差し引く温度（℃）</label><input type="number" id="base" step="0.5" value="0"></div>
-<div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="5"></div>
+<div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="3"></div>
 <div><label for="fdays">天気予報を使う日数</label><input type="number" id="fdays" min="1" max="10" value="7"></div>
 </div>
 <ul class="src">
 <li>1日の平均気温から「差し引く温度」を引いた値を足し合わせます（0℃なら平均気温をそのまま足す）。引いた結果がマイナスの日は0として数えます。</li>
-<li>天気予報の先の日は、過去の同じ日の平均気温を、最近の年ほど重くして平均します（例：5年なら去年×5、2年前×4 … 5年前×1）。</li>
+<li>天気予報の先の日は、直近の年の同じ日の平均気温を、新しい年ほど重くして平均します（標準は直近3年で、去年×3、2年前×2、3年前×1）。年数を変えたときも同じ考え方です（例：5年なら去年×5、2年前×4 … 5年前×1）。</li>
 <li>2月29日は、その年に無ければ2月28日の値を使います。</li>
 </ul>
 </details>
@@ -174,11 +174,18 @@ const LS="suwa-kion-v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
 const today=todayJST();
 const st={area:saved.area||"suwa-shi",start:saved.start||(today.slice(0,4)+"-04-01"),
-end:saved.end||addDays(today,60),base:saved.base??0,years:saved.years||5,fdays:saved.fdays||7};
+end:saved.end||addDays(today,60),base:saved.base??0,years:saved.years||3,fdays:saved.fdays||7,avgMethod:saved.avgMethod};
+  /* 過去年平均の方式：第2段階（index.html）と同じS2（直近3年・線形重み 3:2:1）を既定とする（2026-12-02 変更）。
+  以前の版は年数を常に保存していたため、旧既定の5が保存されている端末がある。
+  切り替え前の保存値は一度だけ既定の3に戻す（以後に利用者が変えた年数は保持）。第2段階と同じ扱い。 */
+  if(st.avgMethod!=="S2"){st.years=3;st.avgMethod="S2"}
 if(st.start>st.end)st.end=addDays(st.start,60);
 const cache={};let fetchedAt=null,lastErr=null;
 
-function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
+
+  /* 過去年平均の根拠表示（第2段階と同じ文言）：直近N年の同じ日を、新しい年ほど重みを大きくして平均 */
+  function avgText(){const n=st.years,w=[];for(let k=n;k>=1;k--)w.push(k);return n>1?`直近${n}年の同じ日の気温を、新しい年ほど重みを大きくして平均（重み ${w.join(":")}、去年が最大）`:"去年の同じ日の気温"}
+  function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
 function fmtDate(s){const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"}
 function fmtFull(s){return s.slice(0,4)+"年"+fmtDate(s)}
 
@@ -187,7 +194,7 @@ $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b
 for(const k of ["start","end","base","years","fdays"]){
 $(k).value=st[k];
 $(k).addEventListener("change",()=>{let v=$(k).value;if(k!=="start"&&k!=="end")v=Number(v);
-if(k==="years")v=Math.min(10,Math.max(1,v|0||5));if(k==="fdays")v=Math.min(10,Math.max(1,v|0||7));
+if(k==="years")v=Math.min(10,Math.max(1,v|0||3));if(k==="fdays")v=Math.min(10,Math.max(1,v|0||7));
 st[k]=v;$(k).value=v;save();run()})}
 $("reload").addEventListener("click",()=>{for(const k in cache)delete cache[k];run()});
 
@@ -237,7 +244,7 @@ const obsDays=r.rows.filter(x=>x.kind==="obs"),fcDays=r.rows.filter(x=>x.kind===
 const lastObs=obsDays.length?obsDays[obsDays.length-1].d:null,lastFc=fcDays.length?fcDays[fcDays.length-1].d:null;
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b>
 <div class="s">これまでの値：${lastObs?esc(fmtDate(lastObs))+"まで":"なし"}${D.archLast?"（再解析は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの値：":""}<br>
-天気予報：${lastFc?esc(fmtDate(lastFc))+"まで":"なし"}／それ以降：過去${st.years}年の同じ日の平均</div>`;
+天気予報：${lastFc?esc(fmtDate(lastFc))+"まで":"なし"}／それ以降：${avgText()}</div>`;
 const f=v=>Math.round(v).toLocaleString("ja-JP");
 const parts=[["obs","これまで"],["fc","天気予報"],["est","過去の平均から推定"]].filter(p=>r.n[p[0]]);
 $("result").innerHTML=`<div class="st">${esc(fmtDate(st.start))}から${esc(fmtFull(st.end))}まで（${area.name}）</div>
