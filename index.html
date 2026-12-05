@@ -139,7 +139,8 @@ var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
-{code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true}
+{code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true},
+{code:"ZUC-01",name:"ズッキーニ",ready:true}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
@@ -148,7 +149,8 @@ var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（
 "CCB-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球"],[6,"結球肥大"],[7,"収穫"]],
 "LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]],
 "CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]],
-"STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]]};
+"STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]],
+"ZUC-01":[[1,"定植"],[2,"株の生育（収穫開始前）"],[3,"収穫開始"],[4,"収穫継続"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -608,6 +610,74 @@ return {stop:stop,acc:a}}
 function onionDeadline(T,seasonYear,P){ // 定植晩限（根張り積算≧X の最後の定植日）
 var last=null;for(var p=seasonYear+"-09-01";p<=seasonYear+"-12-31";p=addDays(p,1)){var r=rootAccum(T,p,P);if(r.acc!=null&&r.acc>=P.X)last=p}
 return last}
+/* ==== ズッキーニ（ZUC-01） ====
+   根拠：ズッキーニ追加 実装仕様書（2026-12-05）。数値は調査ファイル（zucchini-varieties-survey-2026-12-05.md）記載のものだけを使う。
+   本人の決定（2026-12-05）：気温補正は案A（補正なし）。品目一般の日数モデルで、気温データは使わない。
+   予測の対象は「収穫開始日」（未熟果を継続収穫する品目のため）。起点は定植日。
+   - days 定植〜収穫開始 約30日（約1か月）［公的資料］熊本県球磨地域振興局「ズッキーニの栽培管理」（春作・秋作とも「定植後約1か月後から収穫」）／
+          北海道上川農業改良普及センター「マイナー野菜栽培マニュアル」令和5年度（定植約1か月後から開花開始）
+   - flowerLo/Hi 開花（交配）〜収穫 4〜6日［メーカー公称値／公的資料で一致］タキイ種苗（ダイナーEX・オーラムEX）／北海道マニュアル。補助表示のみ
+   - periodLo/Hi 収穫期間 30〜45日程度［公的資料］北海道マニュアル（露地作型）。参考表示のみ
+   - optLo/Hi 生育適温 18〜25℃［公的資料］熊本県球磨地域振興局。参考表示のみ
+   - nurseryPot/Cell 育苗日数 ポット苗35日程度／セル成型苗21日程度［公的資料］北海道マニュアル。参考表示のみ
+   - 発育零点（国内品目値）・定植〜収穫開始の積算温度：未確認。仮置き候補 8〜10℃（Paredes et al. 2025、Cucurbita pepo）は案Aのため使わない。
+   品種による日数の差し替えはしない（品種別の公表値が無い）。品種差は特性メモの表示に留める。 */
+var ZUCCHINI={days:30,flowerLo:4,flowerHi:6,periodLo:30,periodHi:45,optLo:18,optHi:25,nurseryPot:35,nurseryCell:21};
+/* 品種（属性）。予測数値は持たない（全品種で ZUCCHINI.days を共通に使う）。
+   nursery＝品種固有の育苗の公表値がある場合だけ持つ（品目一般値と区別して表示する）。 */
+VARIETIES["ZUC-01"]=[
+{id:"greenboat2",name:"グリーンボート2号",maker:"カネコ種苗",maturity:"早生",nursery:null,
+ memo:"極濃緑色・円筒形、果長15〜20cmで収穫［メーカー公称値］。低節位からの雌花着生に優れる早生種で、特に出荷時期が短い遅まき（抑制）で能力を発揮［メーカー公称値］。ZYMV・WMVに強い［メーカー公称値］。葉裏のとげが少なく作業性良好、茎折れしにくい［メーカー公称値］。神奈川県農業技術センター研究報告第164号（2020）で緑皮の適品種に選定［公的試験データ］。北海道マニュアルの品種欄に掲載［公的資料］。"},
+{id:"black-beau",name:"ブラック・ボー",maker:"神田育種農場",maturity:"",nursery:{days:"30日前後",note:"葉枚数3〜4枚の苗を定植［メーカー公称値］"},
+ memo:"濃緑色・円筒形で艶がある。一代交配（F1）［メーカー公称値］。うどんこ病、ウイルス病（ZYMV、WMV、PRSV）に非常に強い［メーカー公称値］。生育旺盛で雌花の着生〜着果が安定し、果実の揃いがよく生産性が高い［メーカー公称値］。収穫適期は果径4〜5cm・長さ20cm前後［メーカー公称値］。栽培適温15〜25℃（メーカー側の説明として販売店情報に記載）［メーカー公称値］。品目一般の生育適温18〜25℃［公的資料］とは範囲が異なる、品種個別の参考値です。"}
+];
+/* 順計算：定植日 → 収穫開始の目安（定植日＋days）。気温は使わない（案A） */
+function simulateZucchini(plant,P){return {plant:plant,harvest:addDays(plant,P.days)}}
+/* 逆算：収穫開始の希望日 → 定植日の目安（希望日−days） */
+function reverseZucchini(want,P){return {want:want,plant:addDays(want,-P.days)}}
+/* ==== ネギ（白ネギ、WON-01） 2026-12-05 追加 ====
+根拠：ネギ（白ネギ）追加 実装仕様書（2026-12-05）。数値は仕様書の第2節のとおり（変更しない）。
+型：有効積算温度型。定植日から Σmax(日平均気温−4℃, 0) を積み上げ、約900℃・日に達した日を
+「収穫可能開始」（葉鞘径15mm到達の目安。15mmはL規格下限）とする。
+出力：単一の収穫日ではなく「収穫可能期間」（窓）。窓の終わり＝開始日＋適期幅（秋 約10日）。
+- 発育零点4℃：長野県『野菜栽培指標』ネギ章の生育温度幅の下限（4〜30℃）［公的資料］。仮置き・検証待ち。
+逆算では4℃と5℃の判別はつかなかった（両者で相対関係はほぼ同じ）。
+- 900℃・日：長野県 普及に移す農業技術 R4/R5（塩尻・標高750m）の時系列アンカー A1・A2・A4 からの逆算
+（実測880〜933、n=3）。夏扇パワー・大地の響き、春定植の夏秋どり。仮置き・検証待ち。
+到達日は測定点間の直線補間による推定を含む。単純積算では約1,200℃・日（参考値。使わない）。
+上限側の参考値 1,063℃・日（夏扇パワー 夏どり2023、A3）は平均に含めない。
+- 上限温度：設定しない（日平均30℃のキャップは実質機能しない。盛夏の肥大停滞は日平均では表現できないため初版では扱わない）。
+- 適期幅：長野県『野菜栽培指標』ネギ章 p.168「軟白期間が経過後、秋で約10日、冬で20日程度」。
+指標の起点（軟白完了）と本モデルの開始（15mm到達）は一致しない近似（仕様書 未決事項1）。
+- 対象外：秋冬どり（収穫可能開始の積算が未確定。秋季主体の生育では15〜17mm級の到達に2,600〜3,400℃・日程度）、
+葉鞘径20mm到達（2L開始、未確定）、抽苔（夏秋どりでは収穫が抽苔の前に完了するため窓計算に入れない）、
+品種間差（未確定。2品種とも同一値）、播種日からの逆算（未決事項3）。
+- maxDays は計算の打ち切り日数（モデルのパラメータではない。既存品目と同じ150日）。 */
+var NEGI={tb:4,need:900,windowDays:10,maxDays:150,
+ref:{needObsLo:880,needObsHi:933,needObsN:3,needUpper:1063,needRaw:1200,need20mm:1293,winterWindow:20,
+fallWinterLo:2600,fallWinterHi:3400,optLo:12,optHi:22,rangeLo:4,rangeHi:30,nurseryLo:50,nurseryHi:60}};
+CROPS.push({code:"WON-01",name:"ネギ（白ネギ）",ready:true});
+/* 段階表：仕様書に段階の定義はないため、仕様書の用語で置いた（画面では未使用。既存品目と同じ扱い） */
+STAGES["WON-01"]=[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉鞘の伸長・肥大"],[5,"収穫可能開始（葉鞘径15mm）"],[6,"収穫可能期間"],[7,"収穫終了"]];
+/* 品種（属性）。予測の数値は2品種とも品目共通の仮置き値（品種ごとの数値差は持たない）。品種差は特性メモの表示のみ。
+初版で予測対象にしない6品種（関羽一本太・大河の轟き・項羽一本太・森の奏で・太陽の祝い・夏扇4号）は、
+夏秋どりでの葉鞘径到達の時系列アンカーがないため選択肢に載せない（仕様書 3.2・3.3）。 */
+VARIETIES["WON-01"]=[
+{id:"natsuougi-power",name:"夏扇パワー",maker:"サカタのタネ",maturity:"早生",
+memo:"早生（「早生多収」）で夏秋どりに適する〔販売店掲載：メーカー特性の転記〕。低温伸長性があり、太りが非常によい〔販売店掲載〕。首の伸びは大〔公的試験データ：鳥取県農業試験場〕。水田転換畑に適した品種として選定され、湿害による減収が他品種より少ない〔公的試験データ：鳥取県〕。"},
+{id:"daichi-no-hibiki",name:"大地の響き",maker:"トキタ種苗",maturity:"早生／中生",
+memo:"盛夏どりに好適で、低温伸長性をいかして秋冬どりにも好適〔販売店掲載：メーカー特性の転記〕。早太りで、太りと伸びのバランスが良好〔販売店掲載／公的資料：長野県諏訪農業農村支援センター資料〕。早晩性は早生〔販売店掲載〕／中生〔公的資料〕と出典により異なる。止め土後の首部のバラけが少なく、長い在圃期間がとれる〔販売店掲載〕。"}
+];
+/* 順計算：定植日から有効積算（4℃基準、上限なし）を積み上げ、need に達した日を収穫可能開始、その windowDays 日後を窓の終わりとする。
+定植日当日から数える（キャベツ・はくさいと同じ数え方）。 */
+function simulateNegi(T,plant,need,P,today){
+var tt=0,start=null,ttToday=null,gaps=0,kinds={obs:0,fc:0,est:0,gap:0};
+for(var d=plant;d<=addDays(plant,P.maxDays);d=addDays(d,1)){
+if(today&&d===today)ttToday=tt;
+var r=T[d];if(!r){gaps++;continue}
+kinds[r.kind]++;tt+=Math.max(0,r.v-P.tb);if(tt>=need){start=d;break}}
+if(today&&start&&today>start)ttToday=null;
+return {plant:plant,harvest:start,start:start,end:start?addDays(start,P.windowDays):null,ttToday:ttToday,gaps:gaps,kinds:kinds}}
 </script>
 
 <script>
@@ -630,7 +700,9 @@ const DEF={"ONI-01":{variety:"neoearth",plant:"2026-11-07",harvest:(+today.slice
  "CCB-01":{variety:"shinshu-daifuku",plant:"2026-07-20",harvest:today.slice(0,4)+"-09-10"},
  "LET-01":{variety:"shinano-power",plant:"2026-08-20",harvest:today.slice(0,4)+"-10-15"},
  "CRN-01":{variety:"goldrush88",plant:"2026-06-01",harvest:today.slice(0,4)+"-08-20"},
- "STR-01":{variety:"summer-princess",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-05"}};
+ "STR-01":{variety:"summer-princess",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-05"},
+ "ZUC-01":{variety:"greenboat2",plant:"2026-05-20",harvest:today.slice(0,4)+"-06-20"}};
+DEF["WON-01"]={variety:"natsuougi-power",plant:"2026-04-11",harvest:today.slice(0,4)+"-06-27"};// ネギ：既定の定植日は逆算アンカーA1（塩尻、夏扇パワー 4/11定植）にそろえた
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -657,8 +729,8 @@ $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b
 $("crops").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;st.crop=b.dataset.id;drawVars();save();run()});
 $("modes").querySelector("[data-m=plant] small").textContent="→ 収穫日を予測";
 $("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;per().variety=b.dataset.id;save();run()});
-$("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.mode=b.dataset.m;save();run()});
-$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(st.mode==="plant")per().plant=v;else per().harvest=v;save();run()});
+$("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;st.mode=b.dataset.m;save();run()});
+$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;const m=st.crop==="WON-01"?"plant":st.mode;if(m==="plant")per().plant=v;else per().harvest=v;save();run()});
 $("elev").addEventListener("change",()=>{const v=$("elev").value;st.elev[st.area]=v===""?null:Number(v);save();run()});
 for(const k of ["years","fdays"]){$(k).value=st[k];$(k).addEventListener("change",()=>{let v=Number($(k).value)|0;
  v=k==="years"?Math.min(10,Math.max(1,v||5)):Math.min(10,Math.max(1,v||7));st[k]=v;$(k).value=v;save();run()})}
@@ -683,46 +755,56 @@ function avgText(){const n=st.years,w=[];for(let k=n;k>=1;k--)w.push(k);return n
 function pressed(box,val){for(const b of $(box).children)b.setAttribute("aria-pressed",b.dataset.id===val||b.dataset.m===val)}
 
 async function run(){
-pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);pressed("modes",st.mode);
+const isNeg=st.crop==="WON-01";
+const mode=isNeg?"plant":st.mode;// ネギは定植日→収穫可能期間の順計算のみ（仕様書1.3）。保存されている基準（st.mode）は書き換えない
+pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);pressed("modes",mode);
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
-$("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
-const sowWord=st.crop==="CRN-01"?"播種":"定植"; // トウモロコシは直播が標準なので基準を「播種日」と表示
-const hvWord=st.crop==="STR-01"?"収穫開始":"収穫"; // イチゴは収穫が続くので「収穫開始」を予測する
-$("dateLabel").textContent=st.mode==="plant"?sowWord+"日":hvWord+"希望日";
-$("modes").querySelector("[data-m=plant]").innerHTML=`${sowWord}日を入れる<small>→ ${hvWord}日を予測</small>`;
-$("modes").querySelector("[data-m=harvest]").innerHTML=`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
-$("date").value=st.mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01";
-$("assume").innerHTML=(isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+$("areaNote").textContent=st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
+const sowWord=st.crop==="CRN-01"?"播種":"定植";// トウモロコシは直播が標準なので基準を「播種日」と表示
+const hvWord=st.crop==="STR-01"||st.crop==="ZUC-01"?"収穫開始":isNeg?"収穫可能期間":"収穫";// イチゴは収穫が続くので「収穫開始」、ネギは収穫可能期間（窓）を予測する
+$("dateLabel").textContent=mode==="plant"?sowWord+"日":hvWord+"希望日";
+$("modes").querySelector("[data-m=plant]").innerHTML=isNeg?`${sowWord}日を入れる<small>→ ${hvWord}を予測</small>`:`${sowWord}日を入れる<small>→ ${hvWord}日を予測</small>`;
+const hb=$("modes").querySelector("[data-m=harvest]");
+hb.innerHTML=isNeg?`収穫希望日を入れる<small>ネギは未対応</small>`:`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
+hb.disabled=isNeg;
+$("date").value=mode==="plant"?per().plant:per().harvest;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01";
+$("assume").innerHTML=(isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
+/* ズッキーニ（案A）：気温を使わない日数モデルのため、気象データの取得と「1年以上先」の制限を通さずに計算する */
+if(isZuc){
+ $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">ズッキーニは品目一般の日数（約${P.days}日）による目安で、気温を使いません（気象データは取得していません）。</div>`;
+ if(st.mode==="plant")zucForward(dv,v,P);else zucReverse(dv,v,P);
+ $("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
-if(isCab||isHak||isLet||isCrn||isStr){if(st.mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
-else if(isBro){if(st.mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
-else if(st.mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330);
- const sy=+dv.slice(5,7)>=7?+dv.slice(0,4):+dv.slice(0,4)-1,s0=sy+"-08-27";if(s0<start)start=s0} // 定植晩限の探索用
-else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-12-20",330);if(y+"-08-27"<start)start=y+"-08-27"}
+if(isNeg||isCab||isHak||isLet||isCrn||isStr){if(mode==="plant"){start=dv;end=addDays(dv,P.maxDays+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDays)}}
+else if(isBro){if(mode==="plant"){start=dv;end=addDays(dv,v.budDays+P.maxDaysAfterBud+1)}else{start=addDays(dv,-200);end=addDays(dv,P.maxDaysAfterBud)}}
+else if(mode==="plant"){start=addDays(dv,-(P.nurseryDays-P.emergeDays));end=addDays(dv,330);
+const sy=+dv.slice(5,7)>=7?+dv.slice(0,4):+dv.slice(0,4)-1,s0=sy+"-08-27";if(s0<start)start=s0}// 定植晩限の探索用
+else{const y=+dv.slice(0,4)-1;start=addDays(y+"-09-20",-(P.nurseryDays-P.emergeDays));end=addDays(y+"-09-20",330);}
 if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';$("fig").hidden=true;return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
 const from=shiftYear(start<today?start:today,st.years);
 let D;
 try{D=await load(a.st,from)}catch(e){
- $("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
- $("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';$("fig").hidden=true;return}
+$("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
+$("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';$("fig").hidden=true;return}
 const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,years:st.years,fdays:st.fdays,corr});
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
-$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
-if(isStr){if(st.mode==="plant")strForward(T,dv,v,P);else strReverse(T,dv,v,P)}
-else if(isCrn){if(st.mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
-else if(isLet){if(st.mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
-else if(isHak){if(st.mode==="plant")hakForward(T,dv,v,P);else hakReverse(T,dv,v,P)}
-else if(isCab){if(st.mode==="plant")cabForward(T,dv,v,P);else cabReverse(T,dv,v,P)}
-else if(isBro){if(st.mode==="plant")broForward(T,dv,v,P);else broReverse(T,dv,v,P)}
-else if(st.mode==="plant")renderForward(T,dv,lat,v,P);else renderReverse(T,dv,lat,v,P);
+$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh}取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
+if(isNeg)negForward(T,dv,v,P);
+else if(isStr){if(mode==="plant")strForward(T,dv,v,P);else strReverse(T,dv,v,P)}
+else if(isCrn){if(mode==="plant")cornForward(T,dv,v,P);else cornReverse(T,dv,v,P)}
+else if(isLet){if(mode==="plant")letForward(T,dv,v,P);else letReverse(T,dv,v,P)}
+else if(isHak){if(mode==="plant")hakForward(T,dv,v,P);else hakReverse(T,dv,v,P)}
+else if(isCab){if(mode==="plant")cabForward(T,dv,v,P);else cabReverse(T,dv,v,P)}
+else if(isBro){if(mode==="plant")broForward(T,dv,v,P);else broReverse(T,dv,v,P)}
+else if(mode==="plant")renderForward(T,dv,lat,v,P);else renderReverse(T,dv,lat,v,P);
 }
 
 const APPROX='<div class="approx">この結果は<b>品目一般値による近似・検証待ち</b>です。品種ごとの公表値がない部分を品目の一般的な値で補い、さらに一部は仮に置いた値を使っています（「モデルの仮定」参照）。現地の観察で確かめながら直していく前提の数字です。</div>';
@@ -891,7 +973,7 @@ $("result").innerHTML=`${head}${body}
 /* ブロッコリーのグラフ：出蕾後の有効積算温度と、収穫に必要な幅 */
 function chartBro(T,c,lo,hi,P,opt){
 opt=opt||{bud:"出蕾",axis:"出蕾後の有効積算（℃・日）"};const startWord=opt.start||"定植";
-lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartBro=[T,c,lo,hi,P,opt];
+lastChart=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartNeg=null;lastChartBro=[T,c,lo,hi,P,opt];
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","出蕾後の有効積算温度のグラフ");
 const from=c.plant,to=hi.harvest||lo.harvest&&addDays(lo.harvest,10)||addDays(c.bud,60),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -969,8 +1051,8 @@ $("result").innerHTML=`${head}${body}
 
 /* キャベツのグラフ：定植からの積算と、品種の必要量（幅つき） */
 function chartCab(T,c,lo,hi,v,P){chartCum(T,c,lo,hi,v,P,t=>cabEff(t,P),"定植からの積算（℃・日）");lastChartCab=[T,c,lo,hi,v,P]}
-function chartCum(T,c,lo,hi,v,P,effFn,label){
-lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;
+function chartCum(T,c,lo,hi,v,P,effFn,label,goal){
+lastChart=null;lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartNeg=null;
 const fig=$("fig"),svg=$("chart");fig.hidden=false;svg.setAttribute("aria-label","定植からの積算温度のグラフ");
 const from=c.plant,to=hi.harvest||(c.harvest?addDays(c.harvest,10):addDays(from,P.maxDays)),n=diffDays(from,to)+1;
 if(n<2){fig.hidden=true;return}
@@ -979,10 +1061,10 @@ const raw=v.needHi*1.1,step=raw>1500?500:raw>600?250:100,max=Math.ceil(raw/step)
 const x=i=>m.l+(W-m.l-m.r)*i/(n-1),y=q=>H-m.b-(H-m.t-m.b)*Math.min(q,max)/max;
 let g="";for(let q=0;q<=max;q+=step)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(q)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${q.toLocaleString("ja-JP")}</text>`;
 g+=`<rect x="${m.l}" width="${W-m.l-m.r}" y="${y(v.needHi)}" height="${Math.max(1,y(v.needLo)-y(v.needHi))}" fill="var(--est)" opacity=".18"/>`;
-g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v.need)}" y2="${y(v.need)}" stroke="var(--est)" stroke-width="2" stroke-dasharray="6 4"/><text x="${m.l+6}" y="${y(v.need)-6}" font-size="13" fill="var(--sub)">収穫の目安 ${v.need.toLocaleString("ja-JP")}℃・日</text>`;
+g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v.need)}" y2="${y(v.need)}" stroke="var(--est)" stroke-width="3" stroke-dasharray="5 4"/><text x="${m.l+6}" y="${y(v.need)-8}" font-size="13" fill="var(--sub)">${goal||"収穫の目安 "+v.need.toLocaleString("ja-JP")+"℃・日"}</text>`;
 let tt=0,seg="",prev=null;
 for(let i=0;i<n;i++){const d=addDays(from,i),r=T[d];if(r)tt+=effFn(r.v);
- const pt=[x(i),y(tt)];if(prev&&r)seg+=`<line x1="${prev[0]}" y1="${prev[1]}" x2="${pt[0]}" y2="${pt[1]}" stroke="var(--${r.kind==="gap"?"est":r.kind})" stroke-width="4" stroke-linecap="round"/>`;prev=pt}
+const pt=[x(i),y(tt)];if(prev&&r)seg+=`<line x1="${prev[0]}" y1="${prev[1]}" x2="${pt[0]}" y2="${pt[1]}" stroke="var(--${r.kind==="gap"?"est":r.kind})" stroke-width="4" stroke-linecap="round"/>`;prev=pt}
 const i0=diffDays(from,today);
 if(i0>=0&&i0<n)g+=`<line x1="${x(i0)}" x2="${x(i0)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--sub)" stroke-dasharray="4 4"/><text x="${x(i0)+(i0>n*0.8?-4:4)}" y="${m.t+12}" font-size="13" text-anchor="${i0>n*0.8?"end":"start"}" fill="var(--sub)">今日</text>`;
 g+=`<text x="${m.l}" y="${H-8}" font-size="13" fill="var(--sub)">${fmtDate(from)}定植</text><text x="${W-m.r}" y="${H-8}" font-size="13" text-anchor="end" fill="var(--sub)">${fmtDate(to)}</text>${W>=560?`<text x="${(m.l+W-m.r)/2}" y="${H-8}" font-size="13" text-anchor="middle" fill="var(--sub)">${label}</text>`:""}`;
@@ -1259,9 +1341,130 @@ $("result").innerHTML=`${head}${body}${warn}
 /* イチゴのグラフ：開花後の有効積算（ブロッコリーと同じ描き方） */
 function chartStr(T,c,lo,hi){const P=STRAWBERRY;chartBro(T,c,lo,hi,{tb:P.tb,need:P.need2,needLo:P.need2Lo,needHi:P.need2Hi},{bud:"開花",axis:"開花後の有効積算（3℃基準）",goal:"収穫開始の目安"});lastChartBro=null;lastChartStr=[T,c,lo,hi]}
 let lastChartStr=null;
+/* ==== ズッキーニの表示（ZUC-01、案A：日数モデル） ==== */
+const SRC_ZUC=`<li><b>定植後約1か月で収穫開始（春作・秋作とも）、生育適温18〜25℃</b>［公的資料］熊本県球磨地域振興局「ズッキーニの栽培管理」</li>
+<li><b>定植約1か月後から開花開始、開花後4〜6日で収穫、収穫期間30〜45日程度（露地作型）、育苗日数（ポット苗35日程度／セル成型苗21日程度）、品種欄</b>［公的資料］北海道上川農業改良普及センター「マイナー野菜栽培マニュアル」令和5年度</li>
+<li><b>開花（交配）後4〜6日が収穫適期</b>［メーカー公称値］タキイ種苗 品種カタログ（ダイナーEX・オーラムEX）</li>
+<li><b>グリーンボート2号の適品種選定</b>［公的試験データ］神奈川県農業技術センター研究報告第164号（2020）</li>
+<li><b>グリーンボート2号の特性</b>［メーカー公称値の二次掲載］カネコ種苗（ミノリス品種情報経由）</li>
+<li><b>ブラック・ボーの特性・育苗日数・栽培適温</b>［メーカー公称値の二次掲載］神田育種農場（日光種苗・コメリ等の商品情報）</li>
+<li><b>発育零点の仮置き候補（Cucurbita pepo 8〜10℃）</b>［査読論文（海外・総説）の二次掲載］Paredes et al. (2025) の発育零点総覧（Leaftide総覧表経由）。※気温補正を行わない（案A）ため、計算には使っていません</li>`;
+
+function assumeZuc(){
+const P=ZUCCHINI;
+return [
+`<b>予測の対象</b>：ズッキーニは未熟果を続けて収穫する品目のため、<b>収穫開始</b>の目安を出します（収穫の終わりや収量は予測しません）。`,
+`<b>計算のしかた</b>：定植日に約${P.days}日を足した日を収穫開始の目安とします（公的資料の「定植後約1か月で収穫開始」による）。<b>品目一般の日数（約${P.days}日）による目安</b>で、単一の日付ではなく幅のある目安です。`,
+`<b>気温は使っていません</b>：発育零点の国内公表値と、定植〜収穫開始の積算温度の公表値が確認できないため、気温による補正はしていません。低温期・高温期でも同じ約${P.days}日で計算するので、寒い年・暑い年や作型による早い・遅いは表せません。場所の選択も計算には使っていません。`,
+`<b>品種</b>：品種別の定植〜収穫日数の公表値がないため、全品種で同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
+`<b>参考表示（計算には使っていない値）</b>：開花（交配）後${P.flowerLo}〜${P.flowerHi}日が収穫適期、収穫期間${P.periodLo}〜${P.periodHi}日程度（露地作型）、生育適温${P.optLo}〜${P.optHi}℃、育苗日数はポット苗${P.nurseryPot}日程度／セル成型苗${P.nurseryCell}日程度（いずれも品目一般値）。`,
+`<b>対象の作型</b>：施設を使わない露地栽培。`,
+`<b>扱っていないもの</b>：気温・日長、苗の大きさ・苗質、トンネル・マルチなどの資材、受粉・着果の良否、病害（ウイルス病・うどんこ病など）、果実の大きさ、収量。`,
+`<b>検証</b>：比べられる実績（同じ場所・作型での定植日と収穫開始日）がまだないため、予測の精度は確かめられていません（検証待ち）。実績が得られしだい、日数の値を直す前提です。`
+]}
+
+const APPROX_ZUC='<div class="approx">この結果は<b>品目一般値による近似・検証待ち</b>です。<b>品目一般の日数（約30日）による目安</b>で、品種ごとの公表値はないため全品種で同じ日数を使っています。気温による早い・遅いは反映していません。現地の実績（定植日・収穫開始日）で確かめながら直していく前提の数字です。</div>';
+
+/* 参考表示：開花→収穫、収穫期間、生育適温、育苗（品目一般値／品種固有値を区別） */
+function zucRefs(v,P){
+return `<div class="st" style="margin-top:14px">参考（予測の計算には使っていない値）</div><div class="steps">
+<div class="step"><span>開花から収穫まで</span><b>${P.flowerLo}〜${P.flowerHi}日</b>
+<span class="why">開花（交配）後${P.flowerLo}〜${P.flowerHi}日が収穫適期（メーカー公称値・公的資料で一致）。開花を確認したら、その${P.flowerLo}〜${P.flowerHi}日後が収穫の目安です。</span></div>
+<div class="step"><span>収穫期間</span><b>${P.periodLo}〜${P.periodHi}日程度</b>
+<span class="why">収穫開始のあと続けて収穫する期間の目安（露地作型、公的資料）</span></div>
+<div class="step"><span>生育適温（品目一般）</span><b>${P.optLo}〜${P.optHi}℃</b>
+
+<span class="why">公的資料の値。一般向けの解説では18〜23℃、20〜25℃などの記載もあり、幅があります。</span></div>
+<div class="step"><span>育苗日数（品目一般）</span><b>ポット苗${P.nurseryPot}日程度／セル成型苗${P.nurseryCell}日程度</b>
+<span class="why">公的資料の値</span></div>
+${v.nursery?`<div class="step"><span>育苗日数（この品種の公称値）</span><b>${esc(v.nursery.days)}</b>
+<span class="why">${esc(v.nursery.note)}。品種固有の値で、上の品目一般値とは別の資料です。</span></div>`:""}
+</div>`}
+
+function zucForward(plant,v,P){
+const c=simulateZucchini(plant,P);
+const head=`<div class="st">${esc(area().name)}・ズッキーニ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>`;
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const growing=today>=plant&&today<c.harvest;
+const nowLine=growing?`<div class="msg">いまは <b>株の生育（収穫開始前）</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+$("result").innerHTML=`${head}
+<div><b>収穫開始</b>の目安（収穫はその後も続きます）</div><div class="big">${fmtMD(c.harvest)}<small> ごろから</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・定植から約${P.days}日（約1か月）の目安</div>
+${nowLine}<div class="steps">
+<div class="step${growing?" now":""}"><span>収穫開始</span><b>${fmtMD(c.harvest)}ごろ</b>
+<span class="why">品目一般の日数（約${P.days}日）による目安（公的資料：定植後約1か月で収穫開始）。気温・品種による差は付けていません。</span>
+${growing?`<div class="bar"><i style="width:${pct(diffDays(plant,today)/P.days*100)}"></i></div>`:""}</div>
+</div>${zucRefs(v,P)}
+<div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX_ZUC}`;
+$("fig").hidden=true;
+}
+
+function zucReverse(want,v,P){
+const r=reverseZucchini(want,P);
+const head=`<div class="st">${esc(area().name)}・ズッキーニ「${esc(v.name)}」・収穫開始の希望 ${esc(fmtFull(want))}</div>`;
+$("result").innerHTML=`${head}
+<div>定植日の目安</div><div class="big">${fmtMD(r.plant)}<small> ごろ</small></div>
+<div class="range">${esc(r.plant.slice(0,4))}年・収穫開始の希望日の約${P.days}日（約1か月）前</div>
+${zucRefs(v,P)}
+
+<div class="approx">気温による早い・遅い、苗の大きさ・作型の適否はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_ZUC}`;
+$("fig").hidden=true;
+}
+/* ==== ネギ（WON-01）の画面 ==== */
+const NEG_NOTE="収穫可能開始の積算温度（約900℃・日）は、公的試験データからの逆算による仮置き値で、検証待ちです。品種による数値の差は未確認のため、対象品種は同一値で計算しています。";
+const NEG_SCOPE='<div class="msg">このモデルは<b>春定植の夏秋どり</b>を対象としています。<b>秋冬どり・越冬する作型は対象外</b>です（収穫可能開始の積算温度が未確定のため）。</div>';
+const SRC_NEG=`<li><b>生育温度幅4〜30℃（発育零点4℃の根拠）、生育適温12〜22℃、収穫の適期幅（軟白期間経過後 秋 約10日・冬 20日程度）、抽苔の条件、育苗日数</b>［公的資料］長野県・全農長野県本部『野菜栽培指標』ネギ章</li>
+<li><b>定植日・葉鞘径の生育時系列・収穫調査（塩尻市・標高750m、夏扇パワー・大地の響きほか）</b>［公的試験データ］長野県「普及に移す農業技術」令和4年度・令和5年度（野菜花き試験場）。収穫可能開始の積算約900℃・日は、この時系列からの逆算値（逆算の気温は Open-Meteo Archive の ERA5 再解析の日平均気温）</li>
+<li><b>品種の特性</b>［公的試験データ］鳥取県農業試験場 成果情報／［公的資料］長野県諏訪農業農村支援センター資料／［メーカー公称値］サカタのタネ・トキタ種苗の品種特性（販売店掲載の転記）</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+
+function assumeNeg(){
+const P=NEGI,R=P.ref,n=x=>x.toLocaleString("ja-JP");
+return [
+`<b>予測の対象</b>：ネギは1日の収穫日ではなく<b>収穫可能期間</b>を出します。始まり＝収穫可能開始（葉鞘径15mm到達の目安。15mmはL規格の下限）、終わり＝始まりの約${P.windowDays}日後です。`,
+`<b>計算のしかた</b>：定植日から、日平均気温から${P.tb}℃を引いた値（マイナスの日は0）を足していき、約${n(P.need)}℃・日に達した日を収穫可能開始とします。上限温度は設けていません。`,
+`<b>発育零点${P.tb}℃</b>：長野県『野菜栽培指標』ネギ章の生育温度幅（${R.rangeLo}〜${R.rangeHi}℃）の下限［公的資料］。<b>仮置き・検証待ち</b>。公的試験データからの逆算では4℃と5℃の区別はつきませんでした。`,
+`<b>収穫可能開始の積算 約${n(P.need)}℃・日</b>：長野県の公的試験（塩尻市・標高750m、夏扇パワー・大地の響き、春定植の夏秋どり）の生育の記録から逆算した値（実測${n(R.needObsLo)}〜${n(R.needObsHi)}、${R.needObsN}例）［公的試験データに基づく逆算値］。<b>仮置き・検証待ち</b>。到達日には測定日の間を直線で補った推定を含みます。夏扇パワーの夏どり2023年は${n(R.needUpper)}℃・日で、平均には含めず上限側の参考としています。気温をそのまま足す方式では約${n(R.needRaw)}℃・日（参考値。このツールでは使いません）。`,
+`<b>収穫可能期間の終わり</b>：長野県『野菜栽培指標』の「長ネギの収穫期間は、軟白期間が経過後、秋で約10日、冬で20日程度」［公的資料］の秋の値を、収穫可能開始日に足しています。指標の約10日は軟白（土寄せ）の完了から数える値で、このツールの始まり（葉鞘径15mm到達）とは起点が一致しない<b>近似</b>です。`,
+`<b>品種による違い</b>：到達に必要な積算の品種差を分けられるデータがないため（未確定）、夏扇パワーと大地の響きは同じ値で計算しています。品種を切り替えて変わるのは品種メモだけです。`,
+`<b>対象の作型</b>：春定植の夏秋どり。<b>秋冬どりは対象外</b>です。秋が中心の生育では、葉鞘径15〜17mm級になるまでに有効積算${n(R.fallWinterLo)}〜${n(R.fallWinterHi)}℃・日程度かかった例があり（観測範囲のみ）、夏秋どりの約${n(P.need)}℃・日とは大きく違うため、定植からの積算ひとつでは通せません。`,
+`<b>暑い時期の注意</b>：盛夏には葉鞘の太りが止まることが実測で見えていますが、日平均気温では表せないため計算には入れていません（品目としては${R.optLo}〜${R.optHi}℃が生育適温で、25℃以上では生育が悪いとされます）。`,
+`<b>扱っていないもの</b>：葉鞘径20mm到達（2L規格の始まり。必要な積算が未確定：秋どりの1例で${n(R.need20mm)}℃・日）、抽苔（夏秋どりは抽苔の前に収穫を終えるため）、軟白・土寄せの時期、播種日からの計算（セル成型育苗の育苗日数は約${R.nurseryLo}〜${R.nurseryHi}日ですが、育苗のしかたで変わるため入れていません）、病害、収量。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
+]}
+
+function negForward(T,plant,v,P){
+const c=simulateNegi(T,plant,P.need,P,today);
+const head=`<div class="st">${esc(area().name)}・ネギ「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>${NEG_SCOPE}`;
+const memo=`<div class="approx">品種メモ：${esc(v.memo)}</div>`;
+const note=`<div class="approx">${NEG_NOTE}</div>`;
+const needTxt=`約${P.need.toLocaleString("ja-JP")}℃・日`;
+if(!c.harvest){$("result").innerHTML=`${head}<div class="msg err">気温が低く、定植から${P.maxDays}日以内に収穫可能開始の積算（${needTxt}）に届かない見込みです。秋冬どり・越冬する作型はこのモデルの対象外です。</div>${memo}${note}${APPROX}`;chartNeg(T,c,P);return}
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+let nowLine="";
+if(today>=plant&&today<c.start)nowLine=`<div class="msg">いまは <b>生育中（収穫可能開始の前）</b>（予測上）。定植から${diffDays(plant,today)}日目、収穫可能開始までの積算の ${Math.round(c.ttToday/P.need*100)}%。</div>`;
+else if(today>=c.start&&today<=c.end)nowLine=`<div class="msg">いまは <b>収穫可能期間</b> の中（予測上）。終わりの目安（${fmtMD(c.end)}）まであと${diffDays(today,c.end)}日。</div>`;
+const inGrow=today>=plant&&today<c.start,inWin=today>=c.start&&today<=c.end;
+$("result").innerHTML=`${head}
+<div><b>収穫可能期間</b>の見通し</div><div class="big" style="font-size:clamp(28px,8vw,46px)">${fmtMD(c.start)}〜${fmtMD(c.end)}<small> ごろ</small></div>
+<div class="range">${esc(c.start.slice(0,4))}年・定植から${diffDays(plant,c.start)}日で収穫可能開始／終わりは開始の約${P.windowDays}日後（近似）</div>
+${nowLine}<div class="steps">
+<div class="step${inGrow?" now":""}"><span>収穫可能開始（葉鞘径15mm）</span><b>${fmtMD(c.start)}ごろ</b>
+<span class="why">定植からの有効積算（${P.tb}℃基準）が${needTxt}（仮置き値）に達する日${c.ttToday!=null?`／いま ${Math.round(c.ttToday)}℃・日`:""}</span>
+${c.ttToday!=null?`<div class="bar"><i style="width:${pct(c.ttToday/P.need*100)}"></i></div>`:""}</div>
+<div class="step${inWin?" now":""}"><span>収穫可能期間の終わり（目安）</span><b>${fmtMD(c.end)}ごろ</b>
+<span class="why">収穫可能開始の約${P.windowDays}日後。栽培指標の適期幅（軟白期間経過後、秋 約10日）を当てはめた近似で、起点（軟白完了と葉鞘径15mm到達）は一致しません</span></div>
+</div>${partsHTML(c.kinds)}
+${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
+${memo}${note}${APPROX}`;
+chartNeg(T,c,P);
+}
+/* ネギのグラフ：キャベツと同じ描き方（定植からの有効積算と収穫可能開始の線）。横軸は窓の終わりまで */
+function chartNeg(T,c,P){chartCum(T,c,c,{harvest:c.end},{need:P.need,needLo:P.need,needHi:P.need},P,t=>Math.max(0,t-P.tb),"定植からの有効積算（4℃基準）",`収穫可能開始の目安 約${P.need.toLocaleString("ja-JP")}℃・日`);lastChartCab=null;lastChartNeg=[T,c,P]}
+let lastChartNeg=null;
 let lastChart=null;
 function chart(lat,from,to,v,bulb){
-lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
+lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartNeg=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
 const fig=$("fig"),svg=$("chart");fig.hidden=false;
 const n=diffDays(from,to)+1;if(n<2){fig.hidden=true;return}
 const W=svg.clientWidth||600,H=svg.clientHeight||240,m={l:40,r:12,t:14,b:30},lo=9,hiV=15;
@@ -1295,7 +1498,7 @@ return [
 }
 
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
-new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn);else if(lastChartStr)chartStr(...lastChartStr)}).observe($("fig"));
+new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn);else if(lastChartStr)chartStr(...lastChartStr);else if(lastChartNeg)chartNeg(...lastChartNeg);}).observe($("fig"));
 run();
 }
 </script>
