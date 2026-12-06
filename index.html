@@ -986,6 +986,41 @@ if(!flower){if(d>sow){tt+=r.v;
 }}
 return {plant:sow,flower:flower,mature:mature,matureLo:matureLo,matureHi:matureHi,ttDate:ttDate,dlDate:dlDate,
 limit:flower?(ttDate>dlDate?"温度":ttDate<dlDate?"日長":"同時"):null,ttToday:ttToday,postToday:postToday,gaps:gaps,kinds:kinds}}
+/* ==== ダイズ（SOY-01）2026-12-06 追加（ラウンド⑭仕様：round14-soybean-spec-2026-12-06.md） ====
+   二過程方式：
+    過程1（開花）：播種の翌日から、日平均気温×（16−日長）の重み付き積算が need1 に達した日。
+     大豆（中間型）は播種期で開花までの単純積算が系統的に変わり、タマネギ・ソバ型のANDゲートでは
+     標播と晩播を同時に再現できない。重み付き積算はナカセンナリのアンカー10点で検証し、
+     ばらつき（CV）が単純積算の15.1%から6.7%に縮んだ。定数16は同アンカーでの適合値（全品種共通、品種差は need1 が担う）。
+    過程2（成熟）：開花の翌日からの単純積算が need2 に達した日。need2 は播種期で場合分けする
+     （標播＝6月20日まで／晩播＝6月21日から。大豆では標播と晩播は別物として扱い、平均は取らない）。
+   閾値はすべて塩尻750mのアンカーから近年の気温（S2）で逆算した［派生・暫定］。
+   タチナガハは塩尻の単一アンカー（標播）のみで、晩播の need2 は持たない（標播値で計算し、画面に注記する）。
+   逆算（収穫希望日→播種日）は未対応（ネギ・ソバと同じ扱い）。 */
+CROPS.push({code:"SOY-01",name:"ダイズ",ready:true});
+STAGES["SOY-01"]=[[1,"播種"],[2,"栄養生長（開花前）"],[3,"開花期"],[4,"登熟"],[5,"成熟期"]];
+function isSoy(code){return code==="SOY-01"}
+var SOYBEAN={maxDays:210,K:16,lateFrom:"06-21"};
+VARIETIES["SOY-01"]=[
+{id:"nakasennari",name:"ナカセンナリ",maturity:"晩生（中間型）",need1:2154,need2Std:1649,need2Late:1449,harvestAfter:7,grade:"［派生・暫定］"},
+{id:"ginrei",name:"ギンレイ",maturity:"晩生（中間型）",need1:2066,need2Std:1660,need2Late:1465,harvestAfter:null,grade:"［派生・暫定］"},
+{id:"ayamidori",name:"あやみどり",maturity:"中生（中間型）",need1:2166,need2Std:1638,need2Late:1449,harvestAfter:null,grade:"［派生・暫定］"},
+{id:"tachinagaha",name:"タチナガハ",maturity:"中生（中間型）",need1:1855,need2Std:1711,need2Late:null,harvestAfter:null,grade:"［派生・暫定］",single:true}
+];
+/* 順計算：播種日 → 開花（日長で重み付けした積算）→ 成熟期。積算は播種・開花の翌日から数える */
+function simulateSoy(T,sow,lat,v,P,today){
+var late=sow.slice(5)>=P.lateFrom;
+var need2=late?(v.need2Late!=null?v.need2Late:v.need2Std):v.need2Std;
+var w=0,flower=null,s=0,mature=null,wToday=null,postToday=null,gaps=0,kinds={obs:0,fc:0,est:0,gap:0};
+var end=addDays(sow,P.maxDays);
+for(var d=sow;d<=end;d=addDays(d,1)){
+if(today&&d===today){wToday=w;postToday=flower&&d>flower?s:null}
+var r=T[d];if(!r){gaps++;continue}
+kinds[r.kind]++;
+if(!flower){if(d>sow){w+=r.v*(P.K-dayLength(lat,d));if(w>=v.need1)flower=d}}
+else if(d>flower){s+=r.v;if(s>=need2){mature=d;break}}
+}
+return {plant:sow,flower:flower,mature:mature,late:late,need2:need2,wToday:wToday,postToday:postToday,gaps:gaps,kinds:kinds}}
 </script>
 
 <script>
@@ -1015,6 +1050,7 @@ DEF["JPR-01"]={variety:"kousui",bloomMode:"normal",bloom:""};// 梨：満開日�
 DEF["APL-01"]={variety:"fuji",bloomMode:"normal",bloom:""};// りんご：同上
 DEF["RIC-01"]={variety:"koshihikari",headMode:"pred",plant:"2026-05-20",head:""};// 水稲：基準は移植日（pred＝出穂期を予測）が既定。実際の出穂日（actual）を入れたら head に保存。plant は両モード共通
 DEF["BUC-01"]={variety:"shinano1",plant:"2026-08-04",harvest:today.slice(0,4)+"-10-10"};// ソバ：既定の播種日は塩尻アンカー（8/4播種）にそろえた。harvest は未使用（逆算は未対応）
+DEF["SOY-01"]={variety:"nakasennari",plant:"2026-06-01",harvest:today.slice(0,4)+"-10-20"};// ダイズ：既定の播種日は塩尻アンカー（標播6/1）にそろえた。harvest は未使用（逆算は未対応）
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -1042,7 +1078,7 @@ $("crops").addEventListener("click",e=>{const b=e.target.closest("button");if(!b
 $("modes").querySelector("[data-m=plant] small").textContent="→ 収穫日を予測";
 $("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;per().variety=b.dataset.id;save();run()});
 $("modes").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;if(isFruit(st.crop))per().bloomMode=b.dataset.m==="harvest"?"actual":"normal";else if(isRice(st.crop))per().headMode=b.dataset.m==="harvest"?"actual":"pred";else st.mode=b.dataset.m;save();run()});// 果樹は満開日の基準（平年値／実績）を品目ごとに持ち、st.mode は書き換えない
-$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(isFruit(st.crop)){per().bloom=v;save();run();return}if(isRice(st.crop)){per().plant=v;save();run();return}const m=st.crop==="WON-01"||isBuckwheat(st.crop)?"plant":st.mode;if(m==="plant")per().plant=v;else per().harvest=v;save();run()});
+$("date").addEventListener("change",()=>{const v=$("date").value;if(!v)return;if(isFruit(st.crop)){per().bloom=v;save();run();return}if(isRice(st.crop)){per().plant=v;save();run();return}const m=st.crop==="WON-01"||isBuckwheat(st.crop)||isSoy(st.crop)?"plant":st.mode;if(m==="plant")per().plant=v;else per().harvest=v;save();run()});
 $("date2").addEventListener("change",()=>{const v=$("date2").value;if(!v)return;per().head=v;save();run()});// 水稲：実際の出穂日
 $("elev").addEventListener("change",()=>{const v=$("elev").value;st.elev[st.area]=v===""?null:Number(v);save();run()});
 for(const k of ["years","fdays"]){$(k).value=st[k];$(k).addEventListener("change",()=>{let v=Number($(k).value)|0;
@@ -1076,6 +1112,7 @@ $("modes").querySelector("[data-m=plant]").disabled=false;// つきあかりで�
 if(isFruit(st.crop))return runFruit();// 果樹は満開日→収穫始期・盛期の別経路
 if(isRice(st.crop))return runRice();// 水稲は移植日→出穂期（予測または実績）→成熟期・収穫の窓の別経路
 if(isBuckwheat(st.crop))return runBuckwheat();// ソバは播種日→開花（積算と日長のANDゲート）→成熟期の別経路（順計算のみ）
+if(isSoy(st.crop))return runSoy();// ダイズは播種日→開花（日長で重み付けした積算）→成熟期の別経路（順計算のみ）
 $("date").parentElement.hidden=false;// 果樹で隠した日付欄を戻す
 const isNeg=st.crop==="WON-01";
 const mode=isNeg?"plant":st.mode;// ネギは定植日→収穫可能期間の順計算のみ（仕様書1.3）。保存されている基準（st.mode）は書き換えない
@@ -2251,6 +2288,7 @@ $("chart").setAttribute("aria-label","出穂後の単純積算と収穫の窓の
 lastChartBro=null;lastChartRice=[T,c,P]}
 let lastChartRice=null;
 let lastChartBuc=null;
+let lastChartSoy=null;
 
 /* ==== ソバ（BUC-01）の画面（2026-12-06 追加、ラウンド⑪） ====
    基準は「播種日を入れる → 開花・成熟期を予測」の順計算のみ（逆算は未対応。ネギと同じ扱い）。
@@ -2343,6 +2381,95 @@ chartBro(T,{plant:c.plant,bud:c.flower},{harvest:c.matureLo||c.mature},{harvest:
 $("chart").setAttribute("aria-label","開花後の単純積算と成熟期のグラフ");
 lastChartBro=null;lastChartRice=null;lastChartBuc=[T,c,v,P]}
 
+/* ==== ダイズ（SOY-01）の画面（2026-12-06 追加、ラウンド⑭） ====
+   基準は「播種日を入れる → 開花期・成熟期を予測」の順計算のみ（逆算は未対応）。
+   計算は simulateSoy() に集約（画面側は表示だけ）。 */
+const SRC_SOY=`<li><b>開花・成熟の閾値（4品種）</b>［派生・暫定］塩尻（標高750m）の生育アンカー（播種日・開花期・成熟期の日付）から、近年の気温で逆算した値。開花は日長で重み付けした積算、成熟は開花後の日平均気温の単純積算で、播種期（標播／晩播）で値を分けてある</li>
+<li><b>タチナガハのアンカー</b>［派生・暫定］塩尻の標播1件（播種6月1日→開花7月27日→成熟10月13日）のみ。他品種より裏付けが弱い</li>
+<li><b>ナカセンナリの収穫適期（成熟期〜成熟7日後）</b>県の栽培指針に基づく品種固有の目安</li>
+<li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
+const SOY_NOTE=`<div class="approx"><b>注意書き</b><br>・成熟期は収穫の目安です。最終判断はほ場での確認によってください。<br>・予測の成熟期には霜が降りることもあります。霜・病害・倒伏は計算に入れていません。<br>・開花と成熟の閾値は、塩尻のアンカーから逆算した<b>暫定値</b>です。現地の観察で確かめながら直していく前提の数字です。</div>`;
+function assumeSoy(v){
+return [
+`<b>開花期の決まり方</b>：播種の翌日から、日平均気温に「16から日長（時間）を引いた値」の重みを掛けて積算し、${v.need1.toLocaleString("ja-JP")}に達した日を開花期とします${v.grade}。日長が短い日ほど発育が進む計算で、播種が遅いほど開花までの日数が縮む大豆の性質を表します。重みの16は、ナカセンナリの複数年のアンカーで確かめた適合値です（全品種共通）。この積算は℃・日ではないため、進み具合は割合で示します。`,
+`<b>成熟期の決まり方</b>：開花の翌日からの日平均気温の単純積算が、播種期に応じた値に達した日とします${v.grade}。標播（6月20日まで）は${v.need2Std.toLocaleString("ja-JP")}℃、晩播（6月21日から）は${v.need2Late!=null?v.need2Late.toLocaleString("ja-JP")+"℃":"標播と同じ"+v.need2Std.toLocaleString("ja-JP")+"℃（晩播のアンカーがないため）"}。標播と晩播では開花後の実績が違うため、平均せずに分けてあります。`,
+v.single?`<b>タチナガハの裏付け</b>：塩尻の標播アンカー1件だけから逆算しています。晩播の成熟積算は実績がないため標播の値で計算しており、晩播では成熟期が実績より遅く出る見込みです。`:"",
+v.harvestAfter?`<b>収穫適期</b>：成熟期から${v.harvestAfter}日後まで（県の栽培指針に基づく、この品種の目安）。`:"",
+`<b>閾値の素性</b>：塩尻（標高750m）のアンカー（播種日・開花期・成熟期）から近年の気温（2024〜2026年）で逆算した暫定値です。アンカーの集計年代とは気候が違うため、アンカーの日付そのものとは数日ずれることがあります。`,
+`<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`,
+`<b>扱っていないもの</b>：霜、病害、倒伏、収量、子実の乾燥。逆算（収穫希望日から播種日）は未対応です。`
+].filter(Boolean)}
+async function runSoy(){
+const v=variety(),P=SOYBEAN,pp=per();
+pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",v.id);pressed("modes","plant");
+const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
+$("elev").value=el;
+$("areaNote").textContent=`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。日長は北緯${lat.toFixed(2)}°で計算`;
+const mb=$("modes").querySelector("[data-m=plant]"),hb=$("modes").querySelector("[data-m=harvest]");
+mb.innerHTML=`播種日を入れる<small>→ 開花期・成熟期を予測</small>`;
+hb.innerHTML=`収穫希望日を入れる<small>ダイズは未対応</small>`;hb.disabled=true;
+$("dateLabel").textContent="播種日";
+$("date").parentElement.hidden=false;
+$("date").value=pp.plant||"";
+$("date2Wrap").hidden=true;
+$("assume").innerHTML=assumeSoy(v).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=SRC_SOY;
+$("fig").hidden=true;
+const sow=pp.plant;
+if(!sow){$("result").innerHTML=`<div class="msg err">播種日を入れてください。</div>`;return}
+const start=sow;let end=addDays(sow,P.maxDays+1);
+if(start>addDays(today,400)){$("result").innerHTML=`<div class="msg err">1年以上先の日付は計算できません。</div>`;return}
+$("result").innerHTML='<div class="msg">最新データを取得中…</div>';
+const from=shiftYear(start<today?start:today,st.years);
+let D;
+try{D=await load(a.st,from)}catch(e){
+$("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
+$("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';return}
+const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,years:st.years,fdays:st.fdays,corr});
+const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
+const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
+$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh}取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
+soyRender(T,sow,lat,v,P);
+}
+function soyRender(T,sow,lat,v,P){
+const c=simulateSoy(T,sow,lat,v,P,today);
+const pct=x=>Math.max(0,Math.min(100,x))+"%",n=x=>Math.round(x).toLocaleString("ja-JP");
+const head=`<div class="st">${esc(area().name)}・ダイズ「${esc(v.name)}」・${esc(fmtFull(sow))}播種</div>`;
+const m=+sow.slice(5,7),scope=(m<5||m>8)?`<div class="msg err">このモデルのアンカーは5〜8月の播種です。それ以外の播種日では結果を信用しないでください。</div>`:"";
+const lateMsg=c.late?`<div class="msg">この播種日（6月21日以降）は<b>晩播</b>の扱いで計算しています。${v.single?"タチナガハは晩播のアンカーがないため、成熟の積算は標播の値を使っています（成熟期は実績より遅く出る見込み）。":""}</div>`:"";
+const gapsMsg=c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:"";
+if(!c.flower){$("result").innerHTML=`${head}${scope}${lateMsg}<div class="msg err">開花期を推定できません。播種から${P.maxDays}日以内に開花の条件を満たさない見込みです。</div>${gapsMsg}${SOY_NOTE}`;$("fig").hidden=true;lastChartSoy=null;return}
+const inF=today>=sow&&today<c.flower,inM=!!(c.flower&&today>c.flower&&(!c.mature||today<=c.mature));
+const flowerStep=`<div class="step${inF?" now":""}"><span>開花期</span><b>${fmtMD(c.flower)}ごろ</b>
+<span class="why">播種からの重み付き積算（日平均気温×（16−日長））が${n(v.need1)}${v.grade}に達した日。${inF&&c.wToday!=null?`／いま 約${Math.round(c.wToday/v.need1*100)}％`:""}</span>
+${inF&&c.wToday!=null?`<div class="bar"><i style="width:${pct(c.wToday/v.need1*100)}"></i></div>`:""}</div>`;
+const matWhy=`開花の翌日からの日平均気温の単純積算が${n(c.need2)}℃${v.grade}に達する日（${c.late?"晩播":"標播"}の値）。${inM&&c.postToday!=null?`／いま ${n(c.postToday)}℃`:""}`;
+const matStep=`<div class="step${inM?" now":""}"><span>成熟期</span><b>${c.mature?fmtMD(c.mature)+"ごろ":"届かない見込み"}</b>
+<span class="why">${matWhy}</span>
+${inM&&c.postToday!=null?`<div class="bar"><i style="width:${pct(c.postToday/c.need2*100)}"></i></div>`:""}</div>`;
+const noMat=c.mature?"":`<div class="msg err">開花から${P.maxDays}日以内に成熟期に届かない見込みです。気温が低く登熟が進まない計算になっています。播種日を確かめてください。</div>`;
+const frost=c.mature&&+c.mature.slice(5,7)>=11?`<div class="msg">成熟期が11月にかかっています。初霜で登熟が止まる場合があります。</div>`:"";
+const harv=v.harvestAfter&&c.mature?`<div class="range">収穫適期：${fmtMD(c.mature)}〜${fmtMD(addDays(c.mature,v.harvestAfter))}（成熟期〜${v.harvestAfter}日後）</div>`:"";
+let nowLine="";
+if(today>=sow&&today<c.flower)nowLine=`<div class="msg">いまは <b>開花期の前</b>（予測上）。播種から${diffDays(sow,today)}日目。</div>`;
+else if(inM)nowLine=`<div class="msg">いまは <b>登熟中（成熟期の前）</b>。開花から${diffDays(c.flower,today)}日目。</div>`;
+else if(c.mature&&today>c.mature)nowLine=`<div class="msg">予測では <b>成熟期を過ぎています</b>。</div>`;
+$("result").innerHTML=`${head}${scope}${lateMsg}
+<div>成熟期の見通し</div><div class="big">${c.mature?fmtMD(c.mature)+"<small> ごろ</small>":"届かない見込み"}</div>
+<div class="range">${esc(c.mature?c.mature.slice(0,4):sow.slice(0,4))}年・播種から${c.mature?diffDays(sow,c.mature):"—"}日／開花期 ${fmtMD(c.flower)} → 成熟期 ${fmtMD(c.mature)}</div>
+${harv}${noMat}${frost}${nowLine}<div class="steps">${flowerStep}${matStep}</div>${partsHTML(c.kinds)}
+${gapsMsg}${SOY_NOTE}`;
+chartSoy(T,c,v,P);
+}
+/* ダイズのグラフ：開花後の日平均気温の単純積算と成熟期。ブロッコリーと同じ描き方 */
+function chartSoy(T,c,v,P){
+if(!c.flower||!c.mature){$("fig").hidden=true;lastChartSoy=null;return}
+chartBro(T,{plant:c.plant,bud:c.flower},{harvest:c.mature},{harvest:c.mature},
+ {tb:0,need:c.need2,needLo:c.need2,needHi:c.need2},
+ {bud:"開花期",axis:"開花後の日平均気温の単純積算（℃）",start:"播種",dual:"成熟期"});
+$("chart").setAttribute("aria-label","開花後の単純積算と成熟期のグラフ");
+lastChartBro=null;lastChartRice=null;lastChartBuc=null;lastChartSoy=[T,c,v,P]}
+
 let lastChart=null;
 function chart(lat,from,to,v,bulb){
 lastChart=[lat,from,to,v,bulb];lastChartBro=null;lastChartCab=null;lastChartHak=null;lastChartLet=null;lastChartCrn=null;lastChartStr=null;lastChartNeg=null;$("chart").setAttribute("aria-label","日長と臨界日長のグラフ");
@@ -2379,7 +2506,7 @@ return [
 }
 
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
-new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn);else if(lastChartStr)chartStr(...lastChartStr);else if(lastChartNeg)chartNeg(...lastChartNeg);else if(lastChartRice)chartRice(...lastChartRice);else if(lastChartBuc)chartBuc(...lastChartBuc);}).observe($("fig"));
+new ResizeObserver(()=>{if($("fig").hidden)return;if(lastChart)chart(...lastChart);else if(lastChartBro)chartBro(...lastChartBro);else if(lastChartCab)chartCab(...lastChartCab);else if(lastChartHak)chartHak(...lastChartHak);else if(lastChartLet)chartLet(...lastChartLet);else if(lastChartCrn)chartCorn(...lastChartCrn);else if(lastChartStr)chartStr(...lastChartStr);else if(lastChartNeg)chartNeg(...lastChartNeg);else if(lastChartRice)chartRice(...lastChartRice);else if(lastChartBuc)chartBuc(...lastChartBuc);else if(lastChartSoy)chartSoy(...lastChartSoy);}).observe($("fig"));
 run();
 }
 </script>
