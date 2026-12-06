@@ -90,6 +90,7 @@ a{color:var(--obs)}
 </div>
 <div style="margin-top:10px"><label for="date" id="dateLabel">定植日</label><input type="date" id="date"></div>
 <div style="margin-top:10px" id="date2Wrap" hidden><label for="date2">実際の出穂日</label><input type="date" id="date2"></div>
+<div id="tekki" class="s" style="margin-top:8px" hidden></div>
 
 <h2>結果</h2>
 <div id="result"><div class="msg">計算中…</div></div>
@@ -1106,8 +1107,56 @@ return cache[key]={archive,fcPast,fcFuture,archiveMax,fcPastMax,fcFutureMax,arch
 function avgText(){const n=st.years,w=[];for(let k=n;k>=1;k--)w.push(k);return n>1?`直近${n}年の同じ日の気温を、新しい年ほど重みを大きくして平均（重み ${w.join(":")}、去年が最大）`:"去年の同じ日の気温"}
 function pressed(box,val){for(const b of $(box).children)b.setAttribute("aria-pressed",b.dataset.id===val||b.dataset.m===val)}
 
+/* 一般的な播種・定植適期の目安（ラウンド16、2026-12-06）。値は県の指導指針類の作型表から抽出したもの。
+   地帯区分は標高で判定（寒地900m以上／寒冷地500〜900m／温暖地500m未満）。ソバは同資料の区分（600m境界）。 */
+function setTekki(){
+  const el=$("tekki"); const c=st.crop; const ev=elevOf(area());
+  const tier=ev>=900?"寒地":ev>=500?"寒冷地":"温暖地";
+  let head="", lines=null;
+  if(c==="BRO-01"){ head=`（地帯区分：${tier}）`;
+    lines = tier==="寒地"
+      ? ["春まき：は種 4月中旬〜5月中旬、定植 5月中旬〜6月中旬","初夏まき：は種 5月下旬〜7月上旬、定植 6月中旬〜8月上旬"]
+      : tier==="寒冷地"
+      ? ["春まき：は種 2月上旬〜4月中旬、定植 4月上旬〜5月下旬","初夏まき：は種 6月上旬〜7月中旬、定植 7月上旬〜8月中旬"]
+      : ["早春まき：は種 2月上旬〜3月中旬、定植 4月上旬〜4月下旬","初夏まき：は種 6月下旬〜7月中旬、定植 7月下旬〜8月中旬"];
+  } else if(c==="CAB-01"){ head=`（地帯区分：${tier}）`;
+    lines = tier==="寒地"
+      ? ["春播き：は種 3月下旬〜5月中旬、定植 5月上旬〜6月下旬","初夏播き：は種 5月下旬〜6月中旬、定植 7月上旬〜7月中旬"]
+      : ["早春播き：は種 2月中旬〜4月下旬、定植 4月下旬〜6月上旬","初夏播き：は種 5月下旬〜7月上旬、定植 6月下旬〜8月上旬"];
+  } else if(c==="CRN-01"){ head=`（地帯区分：${tier}）`;
+    lines = tier==="寒地"
+      ? ["普通マルチ：は種 5月中旬〜6月上旬"]
+      : tier==="寒冷地"
+      ? ["トンネル早熟：は種 4月中旬","普通マルチ・露地：は種 5月上旬〜5月下旬","露地抑制：は種 6月上旬〜7月上旬"]
+      : ["トンネル早熟：は種 4月上旬","普通マルチ・露地：は種 4月下旬〜5月下旬","露地抑制：は種 6月上旬〜7月上旬"];
+  } else if(c==="ZUC-01"){ head=`（地帯区分：${tier}）`;
+    lines = tier==="寒地"
+      ? ["トンネル早熟：播種 3月中旬〜4月中旬、定植 4月下旬〜5月中旬"]
+      : tier==="寒冷地"
+      ? ["普通育苗マルチ：播種 4月下旬〜5月下旬、定植 5月下旬〜6月下旬"]
+      : ["露地抑制：播種 6月上旬〜7月中旬、定植 6月下旬〜8月中旬"];
+  } else if(c==="WON-01"){
+    lines=["秋播き作型：は種 9月頃、定植は翌春の4〜5月","春まき夏秋どり作型：は種は2月下旬が基準、定植 5月上旬〜6月下旬"];
+  } else if(c==="STR-01"){
+    lines=["春定植・夏秋どり：定植は3〜4月が基本で、遅くとも5月下旬〜6月上旬まで"];
+  } else if(c==="RIC-01"){
+    lines=["移植期は5月中旬〜下旬が標準（中苗・5月20日移植が目安）","4月下旬〜5月上旬の早植えは高温障害を招くため、避けることが示されています"];
+  } else if(c==="ONI-01"){
+    lines=["定植の適期は10月下旬が目安（このツールの較正は高森町下市田の適期に基づきます）"];
+  } else if(c==="SOY-01"){
+    lines=["標播：播種 5月下旬〜6月中旬","晩播：播種 6月下旬〜7月中旬"];
+  } else if(c==="BUC-01"){
+    lines = ev>=900 ? ["夏播き（高標高地）：播種 7月中旬〜下旬"]
+      : ev>=600 ? ["夏播き（中山間地）：播種 7月下旬〜8月上旬"]
+      : ["夏播き（低暖地）：播種 8月上旬〜中旬"];
+  }
+  if(!lines){ el.hidden=true; el.innerHTML=""; return; }
+  el.hidden=false;
+  el.innerHTML=`<b>一般的な適期の目安</b>${head}とされている時期：<br>`+lines.join("<br>");
+}
 async function run(){
 $("date2Wrap").hidden=true;// 水稲の「実際の出穂日」欄は水稲以外では隠す（水稲は runRice で出し入れ）
+ setTekki();// 一般的な適期の目安（ラウンド16）
 $("modes").querySelector("[data-m=plant]").disabled=false;// つきあかりで無効にした「移植日を入れる」を戻す（つきあかり以外では従来どおり常に有効）
 if(isFruit(st.crop))return runFruit();// 果樹は満開日→収穫始期・盛期の別経路
 if(isRice(st.crop))return runRice();// 水稲は移植日→出穂期（予測または実績）→成熟期・収穫の窓の別経路
