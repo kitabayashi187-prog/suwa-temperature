@@ -122,7 +122,10 @@ a{color:var(--obs)}
 var STATIONS={
 suwa:{name:"諏訪",no:"48491",lat:36.045,lon:138.1083,elev:760},
 hara:{name:"原村",no:"48561",lat:35.97,lon:138.22,elev:1017},
-iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516}
+iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516},
+matsumoto:{name:"松本",no:"48361",lat:36.2467,lon:137.97,elev:610},
+shiojiri:{name:"塩尻",no:"",lat:36.098,lon:137.977,elev:750},
+nagano:{name:"長野",no:"48156",lat:36.6617,lon:138.1917,elev:418}
 };
 /* 高森町（下市田）：高森町にアメダスは無いため、最寄りの「飯田」地点にぶら下げる。
    緯度・標高は下市田付近の概算（標高は設定で変更可）。気温は地点との標高差を LAPSE で補正。 */
@@ -133,7 +136,10 @@ var AREAS=[
 {id:"chino",name:"茅野市",st:"suwa"},
 {id:"hara",name:"原村",st:"hara"},
 {id:"fujimi",name:"富士見町",st:"hara"},
-{id:"takamori-shimoichida",name:"高森町（下市田）",st:"iida",lat:35.54,elev:450}
+{id:"takamori-shimoichida",name:"高森町（下市田）",st:"iida",lat:35.54,elev:450},
+{id:"matsumoto",name:"松本市",st:"matsumoto"},
+{id:"shiojiri",name:"塩尻市",st:"shiojiri"},
+{id:"suzaka",name:"須坂市",st:"nagano",lat:36.65,elev:340}
 ];
 var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 
