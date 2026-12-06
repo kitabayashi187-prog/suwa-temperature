@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>諏訪地域 気温予測（試作・Claude版）</title>
+<style>
+/*
+VOICE: 圃場の記録帳。落ち着いて、数字ははっきり大きく。
+IDEA: 野帳の1ページ — 地区・開始日・積算温度が一目で読める。
+PICTURE: 積算温度の伸びを3色（これまで／天気予報／過去の平均）で描く折れ線。
+COLOUR and TYPE: 白地、濃い緑の文字、予報は橙、推定は灰青。Noto Sans JP。
+LAYOUT: 1列。基準日→地区→日付→結果→グラフ→日別表→出典。
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1712);--ink:light-dark(#14261b,#e6efe8);--sub:light-dark(#4d5f53,#a9b9ad);
+--line:light-dark(#d5ded7,#2a3a2f);--panel:light-dark(#f1f6f2,#16231a);
+--obs:light-dark(#2f6b3f,#6fc184);--fc:light-dark(#c45a12,#f0a060);--est:light-dark(#5b7186,#9fb4c8);--warn:light-dark(#9a2a1a,#ff9a85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+h1{font-size:clamp(26px,6vw,34px);line-height:1.2;margin:8px 0 4px}
+h2{font-size:22px;margin:28px 0 8px}
+.kijun{background:var(--panel);border:2px solid var(--obs);border-radius:12px;padding:12px 16px;margin:12px 0}
+.kijun b{font-size:22px}
+.kijun .s{color:var(--sub);font-size:16px}
+.areas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:480px){.areas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.areas button{font:inherit;font-size:20px;min-height:56px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.areas button[aria-pressed=true]{border-color:var(--obs);background:var(--obs);color:var(--bg);font-weight:700}
+.st{color:var(--sub);font-size:16px;margin:6px 0 0}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:17px;color:var(--sub)}
+input{font:inherit;font-size:20px;width:100%;min-height:52px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+input:focus,button:focus-visible{outline:3px solid var(--fc);outline-offset:2px}
+.total{font-size:clamp(44px,13vw,72px);font-weight:800;line-height:1.05;margin:4px 0}
+.total small{font-size:22px;font-weight:600}
+.parts{display:grid;gap:6px;margin:10px 0}
+.part{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:var(--panel);font-size:19px}
+.part span:last-child{font-weight:700;white-space:nowrap}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.fig{position:relative;height:300px;margin-top:8px}
+.fig[hidden]{display:none}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:15px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
+.msg{padding:12px 16px;border-radius:10px;background:var(--panel);font-size:18px}
+.msg.err{color:var(--warn);border:2px solid var(--warn)}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-size:19px;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(4),td:nth-child(4){text-align:left}
+thead th{position:sticky;top:0;background:var(--bg)}
+.src{font-size:16px;color:var(--sub)}
+.src li{margin:6px 0}
+a{color:var(--obs)}
+.btn{font:inherit;font-size:18px;min-height:48px;padding:0 18px;border-radius:10px;border:2px solid var(--obs);background:var(--bg);color:var(--obs);cursor:pointer;margin-top:10px}
+.adv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:480px){.adv{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1>諏訪地域の気温予測</h1>
+<p class="st">試作（Claude版）・開くたびに最新のデータで計算し直します ／ <a href="./">生育予測（第2段階）へ</a></p>
+
+<div class="kijun" id="kijun"><b>データを読み込み中…</b></div>
+
+<h2>地区をえらぶ</h2>
+<div class="areas" id="areas"></div>
+<p class="st" id="stationNote"></p>
+
+<h2>期間</h2>
+<div class="row">
+<div><label for="start">数えはじめる日</label><input type="date" id="start"></div>
+<div><label for="end">予測したい日</label><input type="date" id="end"></div>
+</div>
+
+<h2>積算温度</h2>
+<div id="result"><div class="msg">計算中…</div></div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="積算温度のグラフ"></svg><div class="tip" id="tip"></div></div>
+
+<details id="dailyBox">
+<summary>日ごとの気温を見る</summary>
+<div class="scroll"><table>
+<thead><tr><th>日付</th><th>平均気温</th><th>積算</th><th>もとにした値</th></tr></thead>
+<tbody id="daily"></tbody>
+</table></div>
+</details>
+
+<details>
+<summary>計算のしかた・設定</summary>
+<div class="adv">
+<div><label for="base">差し引く温度（℃）</label><input type="number" id="base" step="0.5" value="0"></div>
+<div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="3"></div>
+<div><label for="fdays">天気予報を使う日数</label><input type="number" id="fdays" min="1" max="10" value="7"></div>
+</div>
+<ul class="src">
+<li>1日の平均気温から「差し引く温度」を引いた値を足し合わせます（0℃なら平均気温をそのまま足す）。引いた結果がマイナスの日は0として数えます。</li>
+<li>天気予報の先の日は、直近の年の同じ日の平均気温を、新しい年ほど重くして平均します（標準は直近3年で、去年×3、2年前×2、3年前×1）。年数を変えたときも同じ考え方です（例：5年なら去年×5、2年前×4 … 5年前×1）。</li>
+<li>2月29日は、その年に無ければ2月28日の値を使います。</li>
+</ul>
+</details>
+
+<h2>データの出典</h2>
+<ul class="src" id="sources">
+<li><b>過去の気温（これまで・過去の平均）</b>：Open-Meteo 過去気象API（ECMWF ERA5／ERA5-Land 再解析などを組み合わせた値）。<a href="https://open-meteo.com/en/docs/historical-weather-api">open-meteo.com</a></li>
+<li><b>天気予報・直近の数日</b>：Open-Meteo 予報API（気象庁 MSM・GSM モデル）。<a href="https://open-meteo.com/en/docs/jma-api">open-meteo.com</a></li>
+<li><b>注意</b>：どちらも観測所の位置・標高で補正したモデル計算値で、<b>アメダスの観測値そのものではありません</b>。アメダスの値とは数度ずれる日があります。</li>
+<li>観測所の位置・標高：気象庁 アメダス地点情報。 Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>
+</ul>
+<button class="btn" id="reload">いま再読み込みする</button>
+</main>
+
+  <script id="core">
+/* ---- 計算の中身（画面とは独立。テスト可能） ---- */
+var STATIONS={
+suwa:{name:"諏訪",no:"48491",lat:36.045,lon:138.1083,elev:760},
+hara:{name:"原村",no:"48561",lat:35.97,lon:138.22,elev:1017}
+};
+var AREAS=[
+{id:"suwa-shi",name:"諏訪市",st:"suwa"},
+{id:"okaya",name:"岡谷市",st:"suwa"},
+{id:"shimosuwa",name:"下諏訪町",st:"suwa"},
+{id:"chino",name:"茅野市",st:"suwa"},
+{id:"hara",name:"原村",st:"hara"},
+{id:"fujimi",name:"富士見町",st:"hara"}
+];
+function ymd(d){return d.toISOString().slice(0,10)}
+function addDays(s,n){var d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return ymd(d)}
+function shiftYear(s,k){ // 同じ月日のk年前（2/29は無ければ2/28）
+var y=+s.slice(0,4)-k,md=s.slice(5);
+if(md==="02-29"){var leap=(y%4===0&&y%100!==0)||y%400===0;if(!leap)md="02-28"}
+return y+"-"+md}
+function todayJST(){return ymd(new Date(Date.now()+9*3600e3))}
+function dailyFromHourly(times,temps){ // 24個そろった日だけ平均
+var acc={};
+for(var i=0;i<times.length;i++){var t=temps[i];if(t==null)continue;var d=times[i].slice(0,10);
+(acc[d]=acc[d]||[]).push(t)}
+var out={};for(var d in acc){if(acc[d].length===24)out[d]=acc[d].reduce(function(a,b){return a+b},0)/24}
+return out}
+function weightedSameDay(date,archive,years){
+var sw=0,s=0,used=[];
+for(var k=1;k<=years;k++){var v=archive[shiftYear(date,k)];
+if(v!=null){var w=years-k+1;s+=w*v;sw+=w;used.push(k)}}
+return sw?{v:s/sw,used:used}:null}
+/* kind: obs=これまで, fc=天気予報, est=過去の平均から推定 */
+function buildSeries(o){
+// o: {start,end,today,archive:{date:v},fcPast:{date:v},fcFuture:{date:v},years,fdays,base}
+var rows=[],cum=0,sum={obs:0,fc:0,est:0},n={obs:0,fc:0,est:0},missing=[];
+var lastFc=addDays(o.today,o.fdays-1);
+for(var d=o.start;d<=o.end;d=addDays(d,1)){
+var v=null,kind=null,note="";
+if(d<o.today){
+if(o.archive[d]!=null){v=o.archive[d];kind="obs";note="過去の値（再解析）"}
+else if(o.fcPast[d]!=null){v=o.fcPast[d];kind="obs";note="過去の値（予報モデル）"}
+}else if(d<=lastFc&&o.fcFuture[d]!=null){v=o.fcFuture[d];kind="fc";note="天気予報"}
+if(v==null&&d>=o.today){var w=weightedSameDay(d,o.archive,o.years);
+if(w){v=w.v;kind="est";note="過去"+w.used.length+"年の平均"}}
+if(v==null){missing.push(d);rows.push({d:d,v:null,kind:null,cum:cum,note:"データなし"});continue}
+var add=Math.max(0,v-o.base);cum+=add;sum[kind]+=add;n[kind]++;
+rows.push({d:d,v:v,kind:kind,add:add,cum:cum,note:note})}
+return {rows:rows,total:cum,sum:sum,n:n,missing:missing}}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS="suwa-kion-v1";
+let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
+const today=todayJST();
+const st={area:saved.area||"suwa-shi",start:saved.start||(today.slice(0,4)+"-04-01"),
+end:saved.end||addDays(today,60),base:saved.base??0,years:saved.years||3,fdays:saved.fdays||7,avgMethod:saved.avgMethod};
+  /* 過去年平均の方式：第2段階（index.html）と同じS2（直近3年・線形重み 3:2:1）を既定とする（2026-12-02 変更）。
+  以前の版は年数を常に保存していたため、旧既定の5が保存されている端末がある。
+  切り替え前の保存値は一度だけ既定の3に戻す（以後に利用者が変えた年数は保持）。第2段階と同じ扱い。 */
+  if(st.avgMethod!=="S2"){st.years=3;st.avgMethod="S2"}
+if(st.start>st.end)st.end=addDays(st.start,60);
+const cache={};let fetchedAt=null,lastErr=null;
+
+
+  /* 過去年平均の根拠表示（第2段階と同じ文言）：直近N年の同じ日を、新しい年ほど重みを大きくして平均 */
+  function avgText(){const n=st.years,w=[];for(let k=n;k>=1;k--)w.push(k);return n>1?`直近${n}年の同じ日の気温を、新しい年ほど重みを大きくして平均（重み ${w.join(":")}、去年が最大）`:"去年の同じ日の気温"}
+  function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
+function fmtDate(s){const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"}
+function fmtFull(s){return s.slice(0,4)+"年"+fmtDate(s)}
+
+$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${a.name}</button>`).join("");
+$("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;save();run()});
+for(const k of ["start","end","base","years","fdays"]){
+$(k).value=st[k];
+$(k).addEventListener("change",()=>{let v=$(k).value;if(k!=="start"&&k!=="end")v=Number(v);
+if(k==="years")v=Math.min(10,Math.max(1,v|0||3));if(k==="fdays")v=Math.min(10,Math.max(1,v|0||7));
+st[k]=v;$(k).value=v;save();run()})}
+$("reload").addEventListener("click",()=>{for(const k in cache)delete cache[k];run()});
+
+async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status+" "+url.split("?")[0]);
+const j=await r.json();if(j.error)throw new Error(j.reason||"API error");return j}
+
+async function load(stKey,from){
+const key=stKey+"|"+from+"|"+st.fdays;if(cache[key])return cache[key];
+const s=STATIONS[stKey],q=`latitude=${s.lat}&longitude=${s.lon}&elevation=${s.elev}&timezone=Asia%2FTokyo`;
+const yest=addDays(today,-1);
+const [ar,fc]=await Promise.all([
+getJSON(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${from}&end_date=${yest}&daily=temperature_2m_mean`),
+getJSON(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m&models=jma_seamless&past_days=14&forecast_days=${Math.min(11,st.fdays+1)}`)
+]);
+const archive={};ar.daily.time.forEach((t,i)=>{const v=ar.daily.temperature_2m_mean[i];if(v!=null)archive[t]=v});
+const fcAll=dailyFromHourly(fc.hourly.time,fc.hourly.temperature_2m),fcPast={},fcFuture={};
+for(const d in fcAll)(d<today?fcPast:fcFuture)[d]=fcAll[d];
+const archLast=Object.keys(archive).sort().pop()||null;
+return cache[key]={archive,fcPast,fcFuture,archLast,at:new Date()};
+}
+
+async function run(){
+for(const b of $("areas").children)b.setAttribute("aria-pressed",b.dataset.id===st.area);
+const area=AREAS.find(a=>a.id===st.area),s=STATIONS[area.st];
+$("stationNote").textContent=`${area.name}は「${s.name}」観測所（標高${s.elev}m）の位置で計算`;
+if(!st.start||!st.end||st.start>st.end){$("result").innerHTML='<div class="msg err">「数えはじめる日」は「予測したい日」より前にしてください。</div>';return}
+if(st.end>addDays(st.start,366)){$("result").innerHTML='<div class="msg err">期間は1年以内にしてください。</div>';return}
+$("result").innerHTML='<div class="msg">最新データを取得中…</div>';
+// 過去の平均に必要な最古の日
+let from=st.start<today?st.start:today;
+from=shiftYear(from,st.years);
+try{
+const D=await load(area.st,from);fetchedAt=D.at;
+const r=buildSeries({start:st.start,end:st.end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D.fcFuture,
+years:st.years,fdays:st.fdays,base:Number(st.base)||0});
+render(r,D,area,s);
+}catch(e){
+$("kijun").innerHTML=`<b>データを取得できませんでした</b><div class="s">詳細：${esc(e.message)}<br>通信状態を確認して「いま再読み込みする」を押してください。</div>`;
+$("result").innerHTML='<div class="msg err">気象データを読み込めないため計算できません。</div>';
+window.__rows=null;$("fig").hidden=true;$("daily").innerHTML="";
+}
+}
+
+function render(r,D,area,s){
+const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
+const obsDays=r.rows.filter(x=>x.kind==="obs"),fcDays=r.rows.filter(x=>x.kind==="fc");
+const lastObs=obsDays.length?obsDays[obsDays.length-1].d:null,lastFc=fcDays.length?fcDays[fcDays.length-1].d:null;
+$("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh} 取得）</b>
+<div class="s">これまでの値：${lastObs?esc(fmtDate(lastObs))+"まで":"なし"}${D.archLast?"（再解析は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの値：":""}<br>
+天気予報：${lastFc?esc(fmtDate(lastFc))+"まで":"なし"}／それ以降：${avgText()}</div>`;
+const f=v=>Math.round(v).toLocaleString("ja-JP");
+const parts=[["obs","これまで"],["fc","天気予報"],["est","過去の平均から推定"]].filter(p=>r.n[p[0]]);
+$("result").innerHTML=`<div class="st">${esc(fmtDate(st.start))}から${esc(fmtFull(st.end))}まで（${area.name}）</div>
+<div class="total">${f(r.total)}<small> ℃・日</small></div>
+<div class="parts">${parts.map(p=>`<div class="part"><span><i class="sw" style="background:var(--${p[0]})"></i>${p[1]}（${r.n[p[0]]}日）</span><span>${f(r.sum[p[0]])} ℃・日</span></div>`).join("")}</div>
+${r.missing.length?`<div class="msg err">データが無い日が${r.missing.length}日あります（${esc(fmtDate(r.missing[0]))}など）。その日は0として数えています。</div>`:""}`;
+const lab={obs:"これまで",fc:"天気予報",est:"推定"};
+$("daily").innerHTML=r.rows.slice().reverse().map(x=>`<tr><td>${esc(fmtDate(x.d))}</td><td>${x.v==null?"-":x.v.toFixed(1)+"℃"}</td><td>${f(x.cum)}</td><td style="color:${x.kind?"var(--"+x.kind+")":"inherit"}">${esc(x.note)}</td></tr>`).join("");
+window.__rows=r.rows;$("fig").hidden=false;draw();
+}
+
+const svg=$("chart"),tip=$("tip");
+function draw(){
+const rows=window.__rows;if(!rows||!rows.length){svg.innerHTML="";return}
+const W=svg.clientWidth,H=svg.clientHeight,m={l:W<520?44:56,r:12,t:12,b:32};
+const n=rows.length,raw=Math.max(10,rows[n-1].cum),p10=10**Math.floor(Math.log10(raw/4)),f=raw/4/p10,step=(f<=1?1:f<=2?2:f<=5?5:10)*p10,ticks=Math.ceil(raw/step),max=step*ticks;
+const x=i=>m.l+(W-m.l-m.r)*(n<2?0:i/(n-1)),y=v=>H-m.b-(H-m.t-m.b)*v/max;
+let g="";
+for(let k=0;k<=ticks;k++){const v=step*k;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+5}" text-anchor="end" font-size="13" fill="var(--sub)">${v.toLocaleString("ja-JP")}</text>`}
+let seg="",prev=null;
+rows.forEach((r,i)=>{if(i>0){const k=r.kind||prev;seg+=`<line x1="${x(i-1)}" y1="${y(rows[i-1].cum)}" x2="${x(i)}" y2="${y(r.cum)}" stroke="var(--${k||"est"})" stroke-width="4" stroke-linecap="round"/>`}prev=r.kind||prev});
+const ti=rows.findIndex(r=>r.d>=todayJST());
+if(ti>0)g+=`<line x1="${x(ti)}" x2="${x(ti)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--sub)" stroke-dasharray="4 4"/><text x="${x(ti)-6}" y="${H-m.b-8}" font-size="13" text-anchor="end" fill="var(--sub)">今日</text>`;
+const lbl=[0,n-1];if(W>=520)lbl.splice(1,0,Math.floor((n-1)/2));
+g+=[...new Set(lbl)].map(i=>`<text x="${x(i)}" y="${H-8}" font-size="13" fill="var(--sub)" text-anchor="${i===0?"start":i===n-1?"end":"middle"}">${esc(fmtDate(rows[i].d))}</text>`).join("");
+svg.innerHTML=g+seg+`<circle id="dot" r="6" fill="var(--ink)" style="display:none"/><rect x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" id="hit"/>`;
+svg.querySelector("#hit").addEventListener("pointermove",e=>{
+const b=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-b.left-m.l)/(W-m.l-m.r)*(n-1)))),r=rows[i];
+const dot=svg.querySelector("#dot");dot.style.display="";dot.setAttribute("cx",x(i));dot.setAttribute("cy",y(r.cum));
+tip.style.display="block";tip.textContent=`${fmtDate(r.d)}：${Math.round(r.cum)} ℃・日（${r.note}）`;
+const tx=Math.min(Math.max(0,x(i)-tip.offsetWidth/2),W-tip.offsetWidth);tip.style.left=tx+"px";tip.style.top=Math.max(0,y(r.cum)-40)+"px";});
+svg.querySelector("#hit").addEventListener("pointerleave",()=>{tip.style.display="none";svg.querySelector("#dot").style.display="none"});
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+document.addEventListener("visibilitychange",()=>{ // 開き直したとき日付が変わっていれば再計算
+if(document.visibilityState==="visible"&&todayJST()!==today)location.reload()});
+run();
+}
+</script>
+<footer style="text-align:center;color:var(--sub);font-size:14px;margin-top:24px;margin-bottom:12px">開発：北林 聡<br>開発にはAI（Claude、Muse）を活用しています</footer><script>
+/* アクセスカウンター（非表示）: ページ表示を外部API(Abacus)で計数するだけ。同一セッション内は1回だけ数える。 */
+(function(){try{var K='mokaCountedS1';if(sessionStorage.getItem(K))return;sessionStorage.setItem(K,'1');fetch('https://abacus.jasoncameron.dev/hit/suwa-temp-kb187/stage1').catch(function(){});}catch(e){}})();
+</script>
+</body>
+</html>
