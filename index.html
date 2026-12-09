@@ -526,6 +526,8 @@ VARIETIES["CRN-01"]=[
  memo:"イエロー種。穂が大きく太く、先端稔性良好。発芽・初期生育が良く倒伏に強い。長野県の試験で寒冷地（標高500〜900m）露地抑制作型の有望品種に選定。なお、この品種は絹糸抽出日のある公的試験の記録がまだ確認できておらず、絹糸抽出までの必要量はカタログ日数からの換算のみで置いた仮置き値です。"},
 {id:"gravis",name:"グラビス",maker:"雪印種苗",maturity:"中早生",silk:790,catalogDays:85,
  memo:"バイカラー種。甘みがあり果皮が軟らかい。発芽・初期生育の揃いが良好。長野県の試験（塩尻市）で寒冷地露地抑制作型の有望品種に選定、先端不稔が少ない。"},
+{id:"dolce",name:"ドルチェドリーム",maker:"パイオニア エコサイエンス",maturity:"中早生",silk:790,catalogDays:85,
+ memo:"バイカラー種。穂が大きく（皮付き穂重420〜450g程度）、甘みが強く生食の食味に優れる。カタログ日数85日（グラビスと同日数）のため、絹糸抽出までの必要量はグラビスと同じ換算で置いた仮置き値です。生産者からの追加要望で収録（2026-12-09）。"},
 {id:"white",name:"ホワイトコーン",maker:"（品種名未確定）",maturity:"中生",silk:830,catalogDays:88,
  memo:"品種名が確定していないため、候補品種の公表値で計算しています（検証待ち）。白色品種は黄色・バイカラー品種の花粉がかかると黄色粒が混じるため、他品種と300m以上離すか、播種日を14日以上ずらす。"}
 ];
@@ -1633,7 +1635,7 @@ const SRC_CRN=`<li><b>播種〜絹糸抽出の熱時間（基準温度6℃・最
 <li><b>寒冷地露地抑制作型の試験（塩尻市、播種日・絹糸抽出期）</b>［公的試験データ］長野県「平成27年度 普及に移す農業技術」寒冷地露地抑制作型におけるスイートコーンの適品種 <a href="https://www.agries-nagano.jp/research_result/4804.html">agries-nagano.jp</a></li>
 <li><b>参考にした他の積算方式</b>［公的試験データ］University of Georgia Cooperative Extension, C1320 (2025) <a href="https://fieldreport.caes.uga.edu/publications/C1320/growing-degree-days-for-sweet-corn-in-southern-georgia/">uga.edu</a>／熊本県 農業研究成果情報 No.1138 <a href="https://www.pref.kumamoto.jp/uploaded/attachment/310833.pdf">pref.kumamoto.jp</a></li>
 <li><b>温度反応（発芽・播種の最低地温など）</b>［メーカー公称値］タキイ種苗「スイートコーンの上手な栽培方法・育て方」 <a href="https://shop.takii.co.jp/s/selection/corn2011.html">takii.co.jp</a></li>
-<li><b>品種の日数・特性</b>［メーカー公称値］サカタのタネ（<a href="https://www.sakataseed.co.jp/product/item/?code=100000371">ゴールドラッシュ88</a>）、カネコ種苗、雪印種苗</li>
+<li><b>品種の日数・特性</b>［メーカー公称値］サカタのタネ（<a href="https://www.sakataseed.co.jp/product/item/?code=100000371">ゴールドラッシュ88</a>）、カネコ種苗、雪印種苗、アサヒアグリア品種特性表（パイオニア エコサイエンス「ドルチェドリーム」85日）</li>
 <li><b>気温</b>：Open-Meteo 過去気象API（ERA5等の再解析）・予報API（気象庁MSM/GSM）。いずれも地点の位置・標高でのモデル計算値で、<b>アメダスの観測値そのものではありません</b>。Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>（CC BY 4.0）</li>`;
 
 function assumeCorn(){
