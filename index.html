@@ -73,8 +73,9 @@ a{color:var(--obs)}
 
 <div class="kijun" id="kijun"><b>データを読み込み中…</b></div>
 
-<h2><span class="n">1</span>場所</h2>
+<h2><span class="n">1</span>場所（基準地点）</h2>
 <div class="btns" id="areas"></div>
+<p class="st" id="areaGuide"></p>
 <p class="st" id="areaNote"></p>
 
 <h2><span class="n">2</span>品目</h2>
@@ -108,7 +109,7 @@ a{color:var(--obs)}
 <div><label for="years">平均に使う年数</label><input type="number" id="years" min="1" max="10" value="3"></div>
 <div><label for="fdays">天気予報を使う日数</label><input type="number" id="fdays" min="1" max="10" value="7"></div>
 </div>
-<p class="st">標高は地区ごとの初期値です。ほ場の標高がわかれば入れ直してください（気温を −0.6℃/100m で補正します）。</p>
+<p class="st">標高は地点ごとの初期値です。ほ場の標高がわかれば入れ直してください（気温を −0.6℃/100m で補正します）。</p>
 </details>
 
 <h2>出典</h2>
@@ -127,22 +128,20 @@ iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516},
 matsumoto:{name:"松本",no:"48361",lat:36.2467,lon:137.97,elev:610},
 shiojiri:{name:"塩尻",no:"",lat:36.098,lon:137.977,elev:750},
 nagano:{name:"長野",no:"48156",lat:36.6617,lon:138.1917,elev:418},
-takamori:{name:"高森",no:"",lat:35.5467,lon:137.8714,elev:560}
+takamori:{name:"下市田",no:"",lat:35.5467,lon:137.8714,elev:560}
 };
-/* 高森町：町内にアメダスは無いため、南信農業試験場（下市田）の地点で取得する（ラウンド13、2026-12-06）。
-   標高の既定450は下市田の低位側の目安（設定で変更可）。気温は地点との標高差を LAPSE で補正。飯田地点も比較用に残す。 */
+/* 基準地点（2026-12-10、市町村名から変更）：入口は地点名＋標高で選ぶ。guide はその地点が目安になる市町村。
+   気温は地点（st）の座標・標高で取得し、ほ場標高との差を LAPSE で補正する。
+   下市田：高森町内にアメダスは無いため、南信農業試験場（下市田）の地点で取得する（ラウンド13、2026-12-06）。
+   標高の既定450は下市田の低位側の目安（設定で変更可）。 */
 var AREAS=[
-{id:"suwa-shi",name:"諏訪市",st:"suwa"},
-{id:"okaya",name:"岡谷市",st:"suwa"},
-{id:"shimosuwa",name:"下諏訪町",st:"suwa"},
-{id:"chino",name:"茅野市",st:"suwa"},
-{id:"hara",name:"原村",st:"hara"},
-{id:"fujimi",name:"富士見町",st:"hara"},
-{id:"takamori-shimoichida",name:"高森町（下市田）",st:"takamori",elev:450},
-{id:"iida",name:"飯田市",st:"iida"},
-{id:"matsumoto",name:"松本市",st:"matsumoto"},
-{id:"shiojiri",name:"塩尻市",st:"shiojiri"},
-{id:"suzaka",name:"須坂市",st:"nagano",lat:36.65,elev:340}
+{id:"suwa",name:"諏訪",st:"suwa",pelev:760,guide:"諏訪市・岡谷市・下諏訪町・茅野市（市街地）の目安"},
+{id:"hara",name:"原村",st:"hara",pelev:1017,guide:"原村・富士見町の目安"},
+{id:"takamori-shimoichida",name:"下市田（南信農業試験場）",st:"takamori",pelev:560,elev:450,guide:"高森町の目安"},
+{id:"iida",name:"飯田",st:"iida",pelev:516,guide:"飯田市の目安"},
+{id:"matsumoto",name:"松本",st:"matsumoto",pelev:610,guide:"松本市の目安"},
+{id:"shiojiri",name:"塩尻",st:"shiojiri",pelev:750,guide:"塩尻市の目安"},
+{id:"suzaka",name:"須坂",st:"nagano",pelev:340,lat:36.65,elev:340,guide:"須坂市の目安（気温は長野地点で取得）"}
 ];
 var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 
@@ -1063,6 +1062,9 @@ for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
 const per=()=>st.per[st.crop]||(st.per[st.crop]=Object.assign({},DEF[st.crop]||{}));
 if(typeof st.elev!=="object"||!st.elev)st.elev={};
+/* 2026-12-10：地区（市町村）から基準地点へ変更。旧idで保存されている端末は対応する地点に読み替える（標高の入力値も引き継ぐ） */
+const AREA_MIG={"suwa-shi":"suwa","okaya":"suwa","shimosuwa":"suwa","chino":"suwa","fujimi":"hara"};
+if(AREA_MIG[st.area]){const nid=AREA_MIG[st.area];if(st.elev[nid]==null&&st.elev[st.area]!=null)st.elev[nid]=st.elev[st.area];st.area=nid}
 const cache={};
 function save(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
 const fmtDate=s=>{const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"};
@@ -1076,11 +1078,12 @@ const vars=()=>VARIETIES[st.crop]||[];
 const variety=()=>vars().find(v=>v.id===per().variety)||vars()[0];
 
 /* ---- 画面の部品 ---- */
-$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${esc(a.name)}</button>`).join("");
+$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${esc(a.name)}<small>標高${a.pelev}m</small></button>`).join("");
+function drawGuide(){const a=area();$("areaGuide").textContent=a.guide||""}drawGuide();
 $("crops").innerHTML=CROPS.map(c=>`<button type="button" data-id="${c.code}" ${c.ready?"":"disabled"}>${esc(c.name)}${c.ready?"":"<small>準備中</small>"}</button>`).join("");
 function drawVars(){$("vars").innerHTML=vars().map(v=>`<button type="button" data-id="${v.id}">${esc(v.name)}<small>${esc(v.maturity)}</small></button>`).join("")}
 drawVars();
-$("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;save();run()});
+$("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;drawGuide();save();run()});
 $("crops").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;st.crop=b.dataset.id;drawVars();save();run()});
 $("modes").querySelector("[data-m=plant] small").textContent="→ 収穫日を予測";
 $("vars").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;per().variety=b.dataset.id;save();run()});
@@ -1992,8 +1995,8 @@ const FRUIT_ELEV_NOTE=800;
 function fruitElevNote(isPear){
 const el=elevOf(area());if(!(el>=FRUIT_ELEV_NOTE))return "";
 return `<div class="approx">${isPear
- ?`この地区は標高${el}mです。この標高帯での日本梨の栽培について、公表された適地評価や栽培実績は確認されていません。梨の予測は標高560m地点の試験知見に基づく計算で、この地区への適用は未検証です。参考値として見てください。`
- :`この地区は標高${el}mです。諏訪・八ヶ岳西麓ではリンゴの新産地としての取組が始まっていますが、この標高帯での栽培適性について公表された評価はまだありません。ここで表示する収穫期は、他地域の公表値に基づく目安です。`}</div>`}
+ ?`この地点は標高${el}mです。この標高帯での日本梨の栽培について、公表された適地評価や栽培実績は確認されていません。梨の予測は標高560m地点の試験知見に基づく計算で、この地点への適用は未検証です。参考値として見てください。`
+ :`この地点は標高${el}mです。諏訪・八ヶ岳西麓ではリンゴの新産地としての取組が始まっていますが、この標高帯での栽培適性について公表された評価はまだありません。ここで表示する収穫期は、他地域の公表値に基づく目安です。`}</div>`}
 const fmtReg=r=>`y ＝ ${r.a<0?"−":""}${Math.abs(r.a)}x ＋ ${r.b}`;
 function pearRender(T,bloom,nb,actual,v,P){
 const c=simulatePear(T,bloom,v,P);
@@ -2565,7 +2568,7 @@ return [
 `<b>肥大開始</b>：日長が品種の臨界日長以上になり、かつ出芽からの有効積算温度が${P.ttBulb}℃・日以上になった最初の日とします（日長と温度の二重の条件）。臨界日長は熟期区分にもとづく品目一般値の近似で、品種の公表値ではありません。`,
 `<b>日長</b>：ほ場の緯度と日付から計算した日の出〜日の入りの長さ（薄明を含めない）。`,
 `<b>発育零点</b>：${P.tb}℃（品目一般値3〜4℃から）。日平均気温から${P.tb}℃を引いた値を足し合わせ、マイナスの日は0。日平均${P.tCap}℃を超える分は数えません（25℃以上で生育が抑えられるため）。`,
-`<b>育苗期間</b>：出芽日＝定植日の${P.nurseryDays-P.emergeDays}日前（育苗約${P.nurseryDays}日・発芽約${P.emergeDays}日の目安）と仮定し、育苗中もこの地区の気温で積算します。苗床の実際の気温とは違う場合があります。`,
+`<b>育苗期間</b>：出芽日＝定植日の${P.nurseryDays-P.emergeDays}日前（育苗約${P.nurseryDays}日・発芽約${P.emergeDays}日の目安）と仮定し、育苗中もこの地点の気温で積算します。苗床の実際の気温とは違う場合があります。`,
 `<b>肥大開始〜倒伏揃い</b>：積算${P.ttMature}℃・日。<b>公表値がないため仮に置いた値</b>です（平年並みの気温で、中晩生種がカタログの収穫期に入る大きさに合わせました）。品種による差は臨界日長の差だけで表しています。`,
 `<b>収穫適期</b>：倒伏揃いの${P.afterFall}日後（栽培マニュアルの目安）。`,
 `<b>「幅」</b>：臨界日長を目安の幅の両端に置き換えて計算し直した結果です。気温の年ごとの違いによるずれは含みません。`,

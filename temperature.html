@@ -69,7 +69,7 @@ a{color:var(--obs)}
 
 <div class="kijun" id="kijun"><b>データを読み込み中…</b></div>
 
-<h2>地区をえらぶ</h2>
+<h2>基準地点をえらぶ</h2>
 <div class="areas" id="areas"></div>
 <p class="st" id="stationNote"></p>
 
@@ -124,20 +124,17 @@ iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516},
 matsumoto:{name:"松本",no:"48361",lat:36.2467,lon:137.97,elev:610},
 shiojiri:{name:"塩尻",no:"",lat:36.098,lon:137.977,elev:750},
 nagano:{name:"長野",no:"48156",lat:36.6617,lon:138.1917,elev:418},
-takamori:{name:"高森",no:"",lat:35.5467,lon:137.8714,elev:560}
+takamori:{name:"下市田",no:"",lat:35.5467,lon:137.8714,elev:560}
 };
+/* 基準地点（2026-12-10、市町村名から変更）：入口は地点名＋標高で選ぶ。guide はその地点が目安になる市町村（第2段階と共通）。 */
 var AREAS=[
-{id:"suwa-shi",name:"諏訪市",st:"suwa"},
-{id:"okaya",name:"岡谷市",st:"suwa"},
-{id:"shimosuwa",name:"下諏訪町",st:"suwa"},
-{id:"chino",name:"茅野市",st:"suwa"},
-{id:"hara",name:"原村",st:"hara"},
-{id:"fujimi",name:"富士見町",st:"hara"},
-{id:"takamori-shimoichida",name:"高森町（下市田）",st:"takamori",elev:450},
-{id:"iida",name:"飯田市",st:"iida"},
-{id:"matsumoto",name:"松本市",st:"matsumoto"},
-{id:"shiojiri",name:"塩尻市",st:"shiojiri"},
-{id:"suzaka",name:"須坂市",st:"nagano",lat:36.65,elev:340}
+{id:"suwa",name:"諏訪",st:"suwa",pelev:760,guide:"諏訪市・岡谷市・下諏訪町・茅野市（市街地）の目安"},
+{id:"hara",name:"原村",st:"hara",pelev:1017,guide:"原村・富士見町の目安"},
+{id:"takamori-shimoichida",name:"下市田（南信農業試験場）",st:"takamori",pelev:560,elev:450,guide:"高森町の目安"},
+{id:"iida",name:"飯田",st:"iida",pelev:516,guide:"飯田市の目安"},
+{id:"matsumoto",name:"松本",st:"matsumoto",pelev:610,guide:"松本市の目安"},
+{id:"shiojiri",name:"塩尻",st:"shiojiri",pelev:750,guide:"塩尻市の目安"},
+{id:"suzaka",name:"須坂",st:"nagano",pelev:340,lat:36.65,elev:340,guide:"須坂市の目安（気温は長野地点で取得）"}
 ];
 function ymd(d){return d.toISOString().slice(0,10)}
 function addDays(s,n){var d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return ymd(d)}
@@ -183,13 +180,16 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const LS="suwa-kion-v1";
 let saved={};try{saved=JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){}
 const today=todayJST();
-const st={area:saved.area||"suwa-shi",start:saved.start||(today.slice(0,4)+"-04-01"),
+const st={area:saved.area||"suwa",start:saved.start||(today.slice(0,4)+"-04-01"),
 end:saved.end||addDays(today,60),base:saved.base??0,years:saved.years||3,fdays:saved.fdays||7,avgMethod:saved.avgMethod};
   /* 過去年平均の方式：第2段階（index.html）と同じS2（直近3年・線形重み 3:2:1）を既定とする（2026-12-02 変更）。
   以前の版は年数を常に保存していたため、旧既定の5が保存されている端末がある。
   切り替え前の保存値は一度だけ既定の3に戻す（以後に利用者が変えた年数は保持）。第2段階と同じ扱い。 */
   if(st.avgMethod!=="S2"){st.years=3;st.avgMethod="S2"}
 if(st.start>st.end)st.end=addDays(st.start,60);
+/* 2026-12-10：地区（市町村）から基準地点へ変更。旧idは対応する地点に読み替える */
+const AREA_MIG={"suwa-shi":"suwa","okaya":"suwa","shimosuwa":"suwa","chino":"suwa","fujimi":"hara"};
+if(AREA_MIG[st.area])st.area=AREA_MIG[st.area];
 const cache={};let fetchedAt=null,lastErr=null;
 
 
@@ -199,7 +199,7 @@ const cache={};let fetchedAt=null,lastErr=null;
 function fmtDate(s){const d=new Date(s+"T00:00:00Z");return (d.getUTCMonth()+1)+"月"+d.getUTCDate()+"日"}
 function fmtFull(s){return s.slice(0,4)+"年"+fmtDate(s)}
 
-$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${a.name}</button>`).join("");
+$("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${a.name}（標高${a.pelev}m）</button>`).join("");
 $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;save();run()});
 for(const k of ["start","end","base","years","fdays"]){
 $(k).value=st[k];
@@ -229,7 +229,7 @@ return cache[key]={archive,fcPast,fcFuture,archLast,at:new Date()};
 async function run(){
 for(const b of $("areas").children)b.setAttribute("aria-pressed",b.dataset.id===st.area);
 const area=AREAS.find(a=>a.id===st.area),s=STATIONS[area.st];
-$("stationNote").textContent=`${area.name}は「${s.name}」観測所（標高${s.elev}m）の位置で計算`;
+$("stationNote").textContent=`${area.name}は「${s.name}」観測所（標高${s.elev}m）の位置で計算。${area.guide||""}`;
 if(!st.start||!st.end||st.start>st.end){$("result").innerHTML='<div class="msg err">「数えはじめる日」は「予測したい日」より前にしてください。</div>';return}
 if(st.end>addDays(st.start,366)){$("result").innerHTML='<div class="msg err">期間は1年以内にしてください。</div>';return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
