@@ -149,11 +149,13 @@ takamori:{name:"下市田",no:"",lat:35.5467,lon:137.8714,elev:560}
 /* 基準地点（2026-12-10、市町村名から変更）：入口は地点名＋標高で選ぶ。guide はその地点が目安になる市町村。
    気温は地点（st）の座標・標高で取得し、ほ場標高との差を LAPSE で補正する。
    下市田：高森町内にアメダスは無いため、南信農業試験場（下市田）の地点で取得する（ラウンド13、2026-12-06）。
-   標高の既定450は下市田の低位側の目安（設定で変更可）。 */
+   標高の既定450は下市田の低位側の目安（設定で変更可）。
+   高森町（下市田低位段丘）：旧版の下市田アンカー（開発者の畑、標高508m、緯度35.54）を残すための仮想地点。気温は試験場地点と共用し、基準標高を508mとする（2026-12-10、本人の要望で追加）。 */
 var AREAS=[
 {id:"suwa",name:"諏訪",st:"suwa",pelev:760,guide:"諏訪市・岡谷市・下諏訪町・茅野市（市街地）の目安"},
 {id:"hara",name:"原村",st:"hara",pelev:1017,guide:"原村・富士見町の目安"},
 {id:"takamori-shimoichida",name:"高森町（南信農業試験場）",st:"takamori",pelev:560,elev:450,guide:"高森町の目安"},
+{id:"takamori-teichi",name:"高森町（下市田低位段丘）",st:"takamori",pelev:508,lat:35.54,elev:508,guide:"下市田の低位段丘の目安"},
 {id:"iida",name:"飯田",st:"iida",pelev:516,guide:"飯田市の目安"},
 {id:"matsumoto",name:"松本",st:"matsumoto",pelev:610,guide:"松本市の目安"},
 {id:"shiojiri",name:"塩尻市（野菜花き試験場）",st:"shiojiri",pelev:750,guide:"塩尻市の目安"},
