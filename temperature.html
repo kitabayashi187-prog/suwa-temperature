@@ -120,6 +120,7 @@ a{color:var(--obs)}
 var STATIONS={
 suwa:{name:"諏訪",no:"48491",lat:36.045,lon:138.1083,elev:760},
 hara:{name:"原村",no:"48561",lat:35.97,lon:138.22,elev:1017},
+yatsunou:{name:"八ヶ岳農業大学校",no:"",lat:35.9792,lon:138.2686,elev:1300},
 iida:{name:"飯田",no:"47637",lat:35.5233,lon:137.8217,elev:516},
 matsumoto:{name:"松本",no:"48361",lat:36.2467,lon:137.97,elev:610},
 shiojiri:{name:"塩尻",no:"",lat:36.098,lon:137.977,elev:750},
@@ -128,8 +129,9 @@ takamori:{name:"下市田",no:"",lat:35.5467,lon:137.8714,elev:560}
 };
 /* 基準地点（2026-12-10、市町村名から変更）：入口は地点名＋標高で選ぶ。guide はその地点が目安になる市町村（第2段階と共通）。 */
 var AREAS=[
-{id:"suwa",name:"諏訪",st:"suwa",pelev:760,guide:"諏訪市・岡谷市・下諏訪町・茅野市（市街地）の目安"},
 {id:"hara",name:"原村",st:"hara",pelev:1017,guide:"原村・富士見町の目安"},
+{id:"yatsunou",name:"原村（八ヶ岳農業大学校）",st:"yatsunou",pelev:1300,guide:"原村・八ヶ岳山麓の目安"},
+{id:"suwa",name:"諏訪",st:"suwa",pelev:760,guide:"諏訪市・岡谷市・下諏訪町・茅野市（市街地）の目安"},
 {id:"takamori-shimoichida",name:"高森町（南信農業試験場）",st:"takamori",pelev:560,elev:450,guide:"高森町の目安"},
 {id:"takamori-teichi",name:"高森町（下市田低位段丘）",st:"takamori",pelev:508,lat:35.54,elev:508,guide:"下市田の低位段丘の目安"},
 {id:"iida",name:"飯田",st:"iida",pelev:516,guide:"飯田市の目安"},
