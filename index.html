@@ -180,7 +180,8 @@ var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
 {code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true},
-{code:"ZUC-01",name:"ズッキーニ",ready:true},{code:"CEL-01",name:"セルリー（セロリ）",ready:true}
+{code:"ZUC-01",name:"ズッキーニ",ready:true},{code:"CEL-01",name:"セルリー（セロリ）",ready:true},
+{code:"PEP-01",name:"ピーマン",ready:true},{code:"PAP-01",name:"カラーピーマン（パプリカ）",ready:true}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
@@ -191,7 +192,9 @@ var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（
 "CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]],
 "STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]],
 "ZUC-01":[[1,"定植"],[2,"株の生育（収穫開始前）"],[3,"収穫開始"],[4,"収穫継続"]],
-"CEL-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉柄の生育"],[5,"収穫"]]};
+"CEL-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉柄の生育"],[5,"収穫"]],
+"PEP-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"開花・着果"],[5,"収穫開始"],[6,"収穫継続"]],
+"PAP-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"開花・着果"],[5,"着色"],[6,"収穫開始"],[7,"収穫継続"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -683,15 +686,15 @@ function simulateZucchini(plant,P){return {plant:plant,harvest:addDays(plant,P.d
 /* 逆算：収穫開始の希望日 → 定植日の目安（希望日−days） */
 function reverseZucchini(want,P){return {want:want,plant:addDays(want,-P.days)}}
 /* ==== セルリー（CEL-01）2026-12-13 仮置き追加 ====
-   本人の決定（2026-12-13）：定植日基準。露地作型の畑期間65〜75日（中央70日）の日数モデル。
+   本人の決定（2026-12-13）：定植日基準。露地作型の畑期間65〜80日（中央72日）の日数モデル。
    食材ではセロリ、農産物ではセルリーと呼ばれるため表示名は「セルリー（セロリ）」。
    育苗は約90日と長く加温を伴うため、播種日基準にはせず定植日を起点とする。
    ハウス作型（初春・加温）は対象外。抽苔（低温感応）・病害は扱わない。
-   指標の値は後で差し替える前提の仮置き・検証待ち。品種による数値差は付けない（メモのみ）。 */
-var CELERY={days:70,daysLo:65,daysHi:75,nurseryDays:90,optLo:15,optHi:20};
+   仮置き・検証待ち。品種による数値差は付けない（メモのみ）。 */
+var CELERY={days:72,daysLo:65,daysHi:80,nurseryDays:90,optLo:15,optHi:20};
 VARIETIES["CEL-01"]=[
 {id:"suwa3",name:"諏訪3号",maker:"",maturity:"諏訪の露地・ハウス",
- memo:"新コーネルを改良した諏訪独自の品種とされ、長年採種が続けられている［公開情報］。公表された生育日数の値はないため、予測は品目一般の日数（定植後65〜75日）を使っています。"},
+ memo:"新コーネルを改良した諏訪独自の品種とされ、長年採種が続けられている［公開情報］。公表された生育日数の値はないため、予測は品目一般の日数（定植後65〜80日）を使っています。"},
 {id:"yukimidori",name:"幸みどり",maker:"長野県育成",maturity:"晩生",
  memo:"コーネル619選抜系統と萎黄病レース2抵抗性系統の交配から育成され、萎黄病レース2抵抗性が強い品種［公的資料］。早晩性は晩。予測は品目一般の日数を使っています。"},
 {id:"topseller",name:"トップセラー",maker:"",maturity:"緑色種",
@@ -701,6 +704,30 @@ VARIETIES["CEL-01"]=[
 ];
 function simulateCelery(plant,P){return {plant:plant,harvest:addDays(plant,P.days),lo:addDays(plant,P.daysLo),hi:addDays(plant,P.daysHi)}}
 function reverseCelery(want,P){return {want:want,plant:addDays(want,-P.days),lo:addDays(want,-P.daysHi),hi:addDays(want,-P.daysLo)}}
+/* ==== ピーマン（PEP-01）・カラーピーマン（PAP-01）2026-12-13 仮置き追加 ====
+   セルリーと同じ定植日基準の日数モデル。気温・場所は使わない。仮置き・検証待ち。
+   どちらも収穫は長期に続くため、予測の対象は「収穫開始」の目安。品種による数値差は付けない（メモのみ）。
+   ピーマン: 定植→収穫開始20〜35日（中央28日）。開花→収穫は高温期15〜20日・低温期25〜30日、
+   収穫は定植20日後くらいから（高知）という一般情報に基づく仮置き。
+   カラーピーマン: 定植→収穫開始50〜75日（中央62日）。開花→収穫50〜70日、
+   夏期45〜50日・春秋60〜70日という一般情報に基づく仮置き。 */
+var PEPPER={days:28,daysLo:20,daysHi:35};
+var PAPRIKA={days:62,daysLo:50,daysHi:75};
+VARIETIES["PEP-01"]=[
+{id:"kyonami",name:"京波",maker:"",maturity:"中型種",memo:"中型種の品種。予測は品目一般の日数（定植後20〜35日）を使っています。"},
+{id:"kyoyutaka7",name:"京ゆたか7",maker:"",maturity:"中型種",memo:"中型種の品種。予測は品目一般の日数を使っています。"},
+{id:"bellmasari",name:"ベルマサリ",maker:"",maturity:"",memo:"疫病抵抗性台木としても使われる品種。予測は品目一般の日数を使っています。"}
+];
+VARIETIES["PAP-01"]=[
+{id:"nagano-red",name:"ナガノ（赤）",maker:"",maturity:"赤色・完熟型",memo:"赤色の完熟型。予測は品目一般の日数（定植後50〜75日）を使っています。"},
+{id:"helsinki-yellow",name:"ヘルシンキ（黄）",maker:"",maturity:"黄色・完熟型",memo:"黄色の完熟型。予測は品目一般の日数を使っています。"},
+{id:"special",name:"スペシャル",maker:"",maturity:"完熟型",memo:"完熟型の品種。予測は品目一般の日数を使っています。"},
+{id:"fairway",name:"フェアウェイ",maker:"",maturity:"完熟型",memo:"完熟型の品種。予測は品目一般の日数を使っています。"}
+];
+function simulatePepper(plant,P){return {plant:plant,harvest:addDays(plant,P.days),lo:addDays(plant,P.daysLo),hi:addDays(plant,P.daysHi)}}
+function reversePepper(want,P){return {want:want,plant:addDays(want,-P.days),lo:addDays(want,-P.daysHi),hi:addDays(want,-P.daysLo)}}
+function simulatePaprika(plant,P){return simulatePepper(plant,P)}
+function reversePaprika(want,P){return reversePepper(want,P)}
 
 /* ==== ネギ（白ネギ、WON-01） 2026-12-05 追加 ====
 根拠：ネギ（白ネギ）追加 実装仕様書（2026-12-05）。数値は仕様書の第2節のとおり（変更しない）。
@@ -1108,7 +1135,9 @@ DEF["APL-01"]={variety:"fuji",bloomMode:"normal",bloom:""};// りんご：同上
 DEF["RIC-01"]={variety:"koshihikari",headMode:"pred",plant:"2026-05-20",head:""};// 水稲：基準は移植日（pred＝出穂期を予測）が既定。実際の出穂日（actual）を入れたら head に保存。plant は両モード共通
 DEF["BUC-01"]={variety:"shinano1",plant:"2026-08-04",harvest:today.slice(0,4)+"-10-10"};// ソバ：既定の播種日は塩尻アンカー（8/4播種）にそろえた。harvest は未使用（逆算は未対応）
 DEF["SOY-01"]={variety:"nakasennari",plant:"2026-06-01",harvest:today.slice(0,4)+"-10-20"};// ダイズ：既定の播種日は塩尻アンカー（標播6/1）にそろえた。harvest は未使用（逆算は未対応）
-DEF["CEL-01"]={variety:"suwa3",plant:"2026-07-21",harvest:today.slice(0,4)+"-09-29"};// セルリー：夏秋どりの定植時期の目安にそろえた仮置き既定値
+DEF["CEL-01"]={variety:"suwa3",plant:"2026-07-21",harvest:today.slice(0,4)+"-10-01"};// セルリー：夏秋どりの定植時期の目安にそろえた仮置き既定値
+DEF["PEP-01"]={variety:"kyonami",plant:"2026-05-20",harvest:today.slice(0,4)+"-06-17"};// ピーマン：仮置き既定値（定植+28日）
+DEF["PAP-01"]={variety:"nagano-red",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-02"};// カラーピーマン：仮置き既定値（定植+62日）
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -1245,19 +1274,19 @@ const mode=isNeg?"plant":st.mode;// ネギは定植日→収穫可能期間の�
 pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);pressed("modes",mode);
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
-$("areaNote").textContent=st.crop==="CEL-01"?`${a.name}：セルリー（セロリ）は気温を使わない日数モデル（定植後65〜75日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
+$("areaNote").textContent=st.crop==="PEP-01"?`${a.name}：ピーマンは気温を使わない日数モデル（定植後20〜35日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="PAP-01"?`${a.name}：カラーピーマン（パプリカ）は気温を使わない日数モデル（定植後50〜75日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="CEL-01"?`${a.name}：セルリー（セロリ）は気温を使わない日数モデル（定植後65〜80日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
 const sowWord=st.crop==="CRN-01"?"播種":"定植";// トウモロコシは直播が標準なので基準を「播種日」と表示
-const hvWord=st.crop==="STR-01"||st.crop==="ZUC-01"?"収穫開始":isNeg?"収穫可能期間":"収穫";// イチゴは収穫が続くので「収穫開始」、ネギは収穫可能期間（窓）を予測する
+const hvWord=st.crop==="STR-01"||st.crop==="ZUC-01"||st.crop==="PEP-01"||st.crop==="PAP-01"?"収穫開始":isNeg?"収穫可能期間":"収穫";// イチゴは収穫が続くので「収穫開始」、ネギは収穫可能期間（窓）を予測する
 $("dateLabel").textContent=mode==="plant"?sowWord+"日":hvWord+"希望日";
 $("modes").querySelector("[data-m=plant]").innerHTML=isNeg?`${sowWord}日を入れる<small>→ ${hvWord}を予測</small>`:`${sowWord}日を入れる<small>→ ${hvWord}日を予測</small>`;
 const hb=$("modes").querySelector("[data-m=harvest]");
 hb.innerHTML=isNeg?`収穫希望日を入れる<small>ネギは未対応</small>`:`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
 hb.disabled=isNeg;
 $("date").value=mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01",isCel=st.crop==="CEL-01";
-$("assume").innerHTML=(isCel?assumeCel():isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isCel?SRC_CEL:isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isCel?CELERY:isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01",isCel=st.crop==="CEL-01",isPep=st.crop==="PEP-01",isPap=st.crop==="PAP-01";
+$("assume").innerHTML=(isPep?assumePep():isPap?assumePap():isCel?assumeCel():isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isPep?SRC_PEP:isPap?SRC_PAP:isCel?SRC_CEL:isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isPep?PEPPER:isPap?PAPRIKA:isCel?CELERY:isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 /* ズッキーニ（案A）：気温を使わない日数モデルのため、気象データの取得と「1年以上先」の制限を通さずに計算する */
 if(isZuc){
@@ -1266,8 +1295,14 @@ if(isZuc){
  $("fig").hidden=true;return}
 /* セルリー（仮置き）：気温を使わない日数モデルのため、気象データの取得を通さずに計算する */
 if(isCel){
- $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">セルリー（セロリ）は定植後${P.daysLo}〜${P.daysHi}日（中央${P.days}日）の日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。指標の値は後で差し替える前提です。</div>`;
+ $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">セルリー（セロリ）は定植後${P.daysLo}〜${P.daysHi}日（中央${P.days}日）の日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。仮置き・検証待ちです。</div>`;
  if(st.mode==="plant")celForward(dv,v,P);else celReverse(dv,v,P);
+ $("fig").hidden=true;return}
+/* ピーマン・カラーピーマン（仮置き）：気温を使わない日数モデルのため、気象データの取得を通さずに計算する */
+if(isPep||isPap){
+ const nm=isPep?"ピーマン":"カラーピーマン（パプリカ）";
+ $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">${nm}は定植後${P.daysLo}〜${P.daysHi}日（中央${P.days}日）の日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。収穫は長期に続くため、これは収穫開始の目安です。仮置き・検証待ちです。</div>`;
+ if(st.mode==="plant")pepPapForward(dv,v,P,isPep);else pepPapReverse(dv,v,P,isPep);
  $("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
@@ -1903,24 +1938,24 @@ $("fig").hidden=true;
 }
 
 /* ==== セルリーの表示（CEL-01、仮置き・日数モデル） ==== */
-const SRC_CEL=`<li><b>露地作型はハウス育苗約90日＋畑65〜75日、播種から収穫まで5か月以上</b>［公開情報］諏訪地域のセルリー栽培の紹介</li>
+const SRC_CEL=`<li><b>露地作型はハウス育苗約90日、定植から収穫まで65〜85日（適温期は65〜80日、秋は90日程度）、播種から収穫まで5か月以上</b>［公開情報・一般情報］</li>
 <li><b>生育適温15〜20℃、25℃以上で生育減退・品質劣化、10℃以下で生育遅延。葉令が進むと15℃以下の低温に15日以上あうと花芽分化し抽苔</b>［公開情報］</li>
 <li><b>コーネル619は定植後約70日から収穫でき、90日で2kg程度の大株になる</b>［公開情報］</li>
 <li><b>幸みどりは萎黄病レース2抵抗性が強く、早晩性は晩</b>［公的資料］品種登録の概要</li>
-<li>指標の値は<b>仮置き・検証待ち</b>で、後で差し替える前提です。</li>`;
+<li>この日数は<b>仮置き・検証待ち</b>です。</li>`;
 
 function assumeCel(){
 const P=CELERY;
 return [
 `<b>予測の対象</b>：セルリー（セロリ）の<b>露地作型</b>の収穫日の目安です。食材ではセロリ、農産物ではセルリーと呼ばれます。初春のハウス作型（加温）は対象外です。`,
 `<b>計算のしかた</b>：<b>定植日</b>に${P.daysLo}〜${P.daysHi}日（中央${P.days}日）を足した期間を収穫の目安とします。育苗は約${P.nurseryDays}日と長く加温を伴うため、播種日ではなく定植日を基準にしています。`,
-`<b>仮置き・検証待ち</b>：この日数は公開情報に基づく<b>仮置きの指標</b>で、指標の値は後で差し替える前提です。現地の実績（定植日・収穫日）での検証はまだ行っていません。`,
+`<b>仮置き・検証待ち</b>：この日数は公開情報に基づく<b>仮置き</b>です。現地の実績（定植日・収穫日）での検証はまだ行っていません。`,
 `<b>気温は使っていません</b>：生育適温は${P.optLo}〜${P.optHi}℃とされますが、積算温度の指標が未確定のため、気温による早い・遅いは反映していません。場所の選択も計算には使っていません。`,
 `<b>品種</b>：諏訪3号・幸みどり・トップセラー・コーネル619のいずれも同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
 `<b>扱っていないもの</b>：抽苔（低温感応）、苗の大きさ・苗質、病害（萎黄病・萎縮炭疽病・斑点病など）、株の大きさ、収量。`
 ]}
 
-const APPROX_CEL='<div class="approx">この結果は<b>仮置き・検証待ち</b>です。定植後65〜75日（中央70日）の日数モデルによる目安で、指標の値は後で差し替える前提です。品種による数値差は付けていません。現地の実績（定植日・収穫日）で確かめながら直していく前提の数字です。</div>';
+const APPROX_CEL='<div class="approx">この結果は<b>仮置き・検証待ち</b>です。定植後65〜80日（中央72日）の日数モデルによる目安です。品種による数値差は付けていません。現地の実績（定植日・収穫日）で確かめながら直していく前提の数字です。</div>';
 
 function celRefs(v,P){
 return `<div class="st" style="margin-top:14px">参考（予測の計算には使っていない値）</div><div class="steps">
@@ -1943,7 +1978,7 @@ $("result").innerHTML=`${head}
 <div class="range">${esc(c.harvest.slice(0,4))}年・中央は${fmtMD(c.harvest)}ごろ（定植から${P.daysLo}〜${P.daysHi}日、中央${P.days}日）</div>
 ${nowLine}<div class="steps">
 <div class="step${growing?" now":""}"><span>収穫</span><b>${fmtMD(c.lo)}〜${fmtMD(c.hi)}ごろ</b>
-<span class="why">定植後${P.daysLo}〜${P.daysHi}日の日数モデルによる仮置きの目安。気温・品種による差は付けていません。指標の値は後で差し替える前提です。</span>
+<span class="why">定植後${P.daysLo}〜${P.daysHi}日の日数モデルによる仮置きの目安。気温・品種による差は付けていません。</span>
 ${growing?`<div class="bar"><i style="width:${pct(diffDays(plant,today)/P.days*100)}"></i></div>`:""}</div>
 </div>${celRefs(v,P)}
 <div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX_CEL}`;
@@ -1958,6 +1993,70 @@ $("result").innerHTML=`${head}
 <div class="range">${esc(r.plant.slice(0,4))}年・中央は${fmtMD(r.plant)}ごろ（収穫希望日の${P.daysLo}〜${P.daysHi}日前、中央${P.days}日前）</div>
 ${celRefs(v,P)}
 <div class="approx">気温による早い・遅い、苗の大きさ・作型の適否、抽苔のリスクはこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_CEL}`;
+$("fig").hidden=true;
+}
+
+/* ==== ピーマン・カラーピーマンの表示（PEP-01・PAP-01、仮置き・日数モデル） ==== */
+const SRC_PEP=`<li><b>開花から収穫まで高温期15〜20日・低温期25〜30日、収穫は定植20日後くらいから</b>［一般情報］</li>
+<li><b>雨よけ栽培</b>：露地ほ場への雨よけ施設の導入により品質向上と長期安定出荷を図る取組がある［一般情報］。このモデルでは作型による差は付けていません。</li>
+<li>定植後20〜35日（中央28日）は<b>仮置き・検証待ち</b>です。</li>`;
+const SRC_PAP=`<li><b>開花から収穫まで50〜70日（夏期45〜50日・春秋60〜70日）</b>［一般情報］。完熟させて収穫するため、ピーマンより日数が長くなります。</li>
+<li><b>光照射追熟</b>：着色10%程度の果実に光を照射すると3〜5日で90〜100%着色するという一般情報があります［一般情報］。このモデルでは扱っていません。</li>
+<li>定植後50〜75日（中央62日）は<b>仮置き・検証待ち</b>です。</li>`;
+function assumePep(){const P=PEPPER;return [
+`<b>予測の対象</b>：ピーマンの<b>収穫開始</b>の目安です。収穫は長期に続くため、収穫の終わりは出しません。`,
+`<b>計算のしかた</b>：<b>定植日</b>に${P.daysLo}〜${P.daysHi}日（中央${P.days}日）を足した期間を収穫開始の目安とします。`,
+`<b>仮置き・検証待ち</b>：開花→収穫 高温期15〜20日・低温期25〜30日、収穫は定植20日後くらいからという一般情報に基づく仮置きです。現地の実績での検証はまだ行っていません。`,
+`<b>気温は使っていません</b>：気温による早い・遅いは反映していません。場所の選択も計算には使っていません。`,
+`<b>品種</b>：京波・京ゆたか7・ベルマサリのいずれも同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
+`<b>参考</b>：雨よけ栽培は品質向上と長期安定出荷のための取組として知られますが、作型による差は付けていません。`,
+`<b>扱っていないもの</b>：収穫の終わり、苗の大きさ・苗質、整枝・仕立て、病害、収量。`]}
+function assumePap(){const P=PAPRIKA;return [
+`<b>予測の対象</b>：カラーピーマン（パプリカ）の<b>収穫開始</b>の目安です。完熟させて収穫し、収穫は長期に続くため、収穫の終わりは出しません。`,
+`<b>計算のしかた</b>：<b>定植日</b>に${P.daysLo}〜${P.daysHi}日（中央${P.days}日）を足した期間を収穫開始の目安とします。`,
+`<b>仮置き・検証待ち</b>：開花→収穫50〜70日（夏期45〜50日・春秋60〜70日）という一般情報に基づく仮置きです。現地の実績での検証はまだ行っていません。`,
+`<b>気温は使っていません</b>：気温による早い・遅いは反映していません。場所の選択も計算には使っていません。`,
+`<b>品種</b>：ナガノ（赤）・ヘルシンキ（黄）・スペシャル・フェアウェイのいずれも同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
+`<b>参考</b>：光照射追熟（着色10%程度で光照射3〜5日で90〜100%着色という一般情報）は扱っていません。`,
+`<b>扱っていないもの</b>：収穫の終わり、着色の進み具合、苗の大きさ・苗質、整枝・仕立て、病害、収量。`]}
+function pepPapRefs(v,P,isPep){
+return `<div class="st" style="margin-top:14px">参考（予測の計算には使っていない情報）</div><div class="steps">
+<div class="step"><span>収穫の続き方</span><b>長期収穫</b>
+<span class="why">収穫は長期に続きます。この予測は収穫開始の目安で、終わりは出しません。</span></div>
+${isPep?`<div class="step"><span>雨よけ栽培</span><b>品質・長期安定出荷</b>
+<span class="why">露地ほ場への雨よけ施設の導入により品質向上と長期安定出荷を図る取組があります。作型による差は付けていません。</span></div>`
+:`<div class="step"><span>光照射追熟</span><b>着色10%→3〜5日</b>
+<span class="why">着色10%程度の果実に光を照射すると3〜5日で90〜100%着色するという一般情報があります。このモデルでは扱っていません。</span></div>`}
+</div>`}
+function pepPapForward(plant,v,P,isPep){
+const c=isPep?simulatePepper(plant,P):simulatePaprika(plant,P);
+const nm=isPep?"ピーマン":"カラーピーマン（パプリカ）";
+const head=`<div class="st">${esc(area().name)}・${nm}「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>`;
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const growing=today>=plant&&today<c.lo;
+const nowLine=growing?`<div class="msg">いまは <b>収穫開始の前</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+$("result").innerHTML=`${head}
+<div><b>収穫開始</b>の目安（仮置き）</div><div class="big">${fmtMD(c.lo)}〜${fmtMD(c.hi)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・中央は${fmtMD(c.harvest)}ごろ（定植から${P.daysLo}〜${P.daysHi}日、中央${P.days}日）</div>
+<div class="msg">収穫は長期に続くため、これは<b>収穫開始</b>の目安です。</div>
+${nowLine}<div class="steps">
+<div class="step${growing?" now":""}"><span>収穫開始</span><b>${fmtMD(c.lo)}〜${fmtMD(c.hi)}ごろ</b>
+<span class="why">定植後${P.daysLo}〜${P.daysHi}日の日数モデルによる仮置きの目安。気温・場所・品種による差は付けていません。</span>
+${growing?`<div class="bar"><i style="width:${pct(diffDays(plant,today)/P.days*100)}"></i></div>`:""}</div>
+</div>${pepPapRefs(v,P,isPep)}
+<div class="approx">品種メモ：${esc(v.memo)}</div><div class="approx">この結果は<b>仮置き・検証待ち</b>です。現地の実績（定植日・収穫開始日）で確かめながら直していく前提の数字です。</div>`;
+$("fig").hidden=true;
+}
+function pepPapReverse(want,v,P,isPep){
+const r=isPep?reversePepper(want,P):reversePaprika(want,P);
+const nm=isPep?"ピーマン":"カラーピーマン（パプリカ）";
+const head=`<div class="st">${esc(area().name)}・${nm}「${esc(v.name)}」・収穫開始希望 ${esc(fmtFull(want))}</div>`;
+$("result").innerHTML=`${head}
+<div>定植日の目安（仮置き）</div><div class="big">${fmtMD(r.lo)}〜${fmtMD(r.hi)}<small> ごろ</small></div>
+<div class="range">${esc(r.plant.slice(0,4))}年・中央は${fmtMD(r.plant)}ごろ（収穫開始希望日の${P.daysLo}〜${P.daysHi}日前、中央${P.days}日前）</div>
+<div class="msg">収穫は長期に続くため、これは<b>収穫開始</b>を基準にした目安です。</div>
+${pepPapRefs(v,P,isPep)}
+<div class="approx">気温による早い・遅い、苗の大きさ・作型の適否はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div><div class="approx">この結果は<b>仮置き・検証待ち</b>です。</div>`;
 $("fig").hidden=true;
 }
 /* ==== ネギ（WON-01）の画面 ==== */
