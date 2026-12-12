@@ -180,7 +180,7 @@ var CROPS=[
 {code:"ONI-01",name:"タマネギ",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
 {code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true},
-{code:"ZUC-01",name:"ズッキーニ",ready:true}
+{code:"ZUC-01",name:"ズッキーニ",ready:true},{code:"CEL-01",name:"セルリー（セロリ）",ready:true}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
@@ -190,7 +190,8 @@ var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（
 "LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]],
 "CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]],
 "STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]],
-"ZUC-01":[[1,"定植"],[2,"株の生育（収穫開始前）"],[3,"収穫開始"],[4,"収穫継続"]]};
+"ZUC-01":[[1,"定植"],[2,"株の生育（収穫開始前）"],[3,"収穫開始"],[4,"収穫継続"]],
+"CEL-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉柄の生育"],[5,"収穫"]]};
 
 /* --- タマネギの品目パラメータ（すべて品目一般値。品種別の公表値は無い） ---
    tb       発育零点。光温度モデルの最低温度 Tb=3〜4℃（Acta Hort 1118, 2016）のうち4℃を採用。
@@ -681,6 +682,26 @@ VARIETIES["ZUC-01"]=[
 function simulateZucchini(plant,P){return {plant:plant,harvest:addDays(plant,P.days)}}
 /* 逆算：収穫開始の希望日 → 定植日の目安（希望日−days） */
 function reverseZucchini(want,P){return {want:want,plant:addDays(want,-P.days)}}
+/* ==== セルリー（CEL-01）2026-12-13 仮置き追加 ====
+   本人の決定（2026-12-13）：定植日基準。露地作型の畑期間65〜75日（中央70日）の日数モデル。
+   食材ではセロリ、農産物ではセルリーと呼ばれるため表示名は「セルリー（セロリ）」。
+   育苗は約90日と長く加温を伴うため、播種日基準にはせず定植日を起点とする。
+   ハウス作型（初春・加温）は対象外。抽苔（低温感応）・病害は扱わない。
+   指標の値は後で差し替える前提の仮置き・検証待ち。品種による数値差は付けない（メモのみ）。 */
+var CELERY={days:70,daysLo:65,daysHi:75,nurseryDays:90,optLo:15,optHi:20};
+VARIETIES["CEL-01"]=[
+{id:"suwa3",name:"諏訪3号",maker:"",maturity:"諏訪の露地・ハウス",
+ memo:"新コーネルを改良した諏訪独自の品種とされ、長年採種が続けられている［公開情報］。公表された生育日数の値はないため、予測は品目一般の日数（定植後65〜75日）を使っています。"},
+{id:"yukimidori",name:"幸みどり",maker:"長野県育成",maturity:"晩生",
+ memo:"コーネル619選抜系統と萎黄病レース2抵抗性系統の交配から育成され、萎黄病レース2抵抗性が強い品種［公的資料］。早晩性は晩。予測は品目一般の日数を使っています。"},
+{id:"topseller",name:"トップセラー",maker:"",maturity:"緑色種",
+ memo:"緑色種で耐病性に優れ、低温での生育がよく抽苔が遅いとされる［公開情報］。予測は品目一般の日数を使っています。"},
+{id:"cornell619",name:"コーネル619",maker:"",maturity:"コーネル系",
+ memo:"コーネル系の代表品種。定植後約70日から収穫でき、90日で2kg程度の大株になるとの資料がある［公開情報］。萎黄病レース2には罹病性。予測は品目一般の日数を使っています。"}
+];
+function simulateCelery(plant,P){return {plant:plant,harvest:addDays(plant,P.days),lo:addDays(plant,P.daysLo),hi:addDays(plant,P.daysHi)}}
+function reverseCelery(want,P){return {want:want,plant:addDays(want,-P.days),lo:addDays(want,-P.daysHi),hi:addDays(want,-P.daysLo)}}
+
 /* ==== ネギ（白ネギ、WON-01） 2026-12-05 追加 ====
 根拠：ネギ（白ネギ）追加 実装仕様書（2026-12-05）。数値は仕様書の第2節のとおり（変更しない）。
 型：有効積算温度型。定植日から Σmax(日平均気温−4℃, 0) を積み上げ、約900℃・日に達した日を
@@ -1087,6 +1108,7 @@ DEF["APL-01"]={variety:"fuji",bloomMode:"normal",bloom:""};// りんご：同上
 DEF["RIC-01"]={variety:"koshihikari",headMode:"pred",plant:"2026-05-20",head:""};// 水稲：基準は移植日（pred＝出穂期を予測）が既定。実際の出穂日（actual）を入れたら head に保存。plant は両モード共通
 DEF["BUC-01"]={variety:"shinano1",plant:"2026-08-04",harvest:today.slice(0,4)+"-10-10"};// ソバ：既定の播種日は塩尻アンカー（8/4播種）にそろえた。harvest は未使用（逆算は未対応）
 DEF["SOY-01"]={variety:"nakasennari",plant:"2026-06-01",harvest:today.slice(0,4)+"-10-20"};// ダイズ：既定の播種日は塩尻アンカー（標播6/1）にそろえた。harvest は未使用（逆算は未対応）
+DEF["CEL-01"]={variety:"suwa3",plant:"2026-07-21",harvest:today.slice(0,4)+"-09-29"};// セルリー：夏秋どりの定植時期の目安にそろえた仮置き既定値
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -1223,7 +1245,7 @@ const mode=isNeg?"plant":st.mode;// ネギは定植日→収穫可能期間の�
 pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);pressed("modes",mode);
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
-$("areaNote").textContent=st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
+$("areaNote").textContent=st.crop==="CEL-01"?`${a.name}：セルリー（セロリ）は気温を使わない日数モデル（定植後65〜75日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
 const sowWord=st.crop==="CRN-01"?"播種":"定植";// トウモロコシは直播が標準なので基準を「播種日」と表示
 const hvWord=st.crop==="STR-01"||st.crop==="ZUC-01"?"収穫開始":isNeg?"収穫可能期間":"収穫";// イチゴは収穫が続くので「収穫開始」、ネギは収穫可能期間（窓）を予測する
 $("dateLabel").textContent=mode==="plant"?sowWord+"日":hvWord+"希望日";
@@ -1232,15 +1254,20 @@ const hb=$("modes").querySelector("[data-m=harvest]");
 hb.innerHTML=isNeg?`収穫希望日を入れる<small>ネギは未対応</small>`:`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
 hb.disabled=isNeg;
 $("date").value=mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01";
-$("assume").innerHTML=(isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01",isCel=st.crop==="CEL-01";
+$("assume").innerHTML=(isCel?assumeCel():isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isCel?SRC_CEL:isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isCel?CELERY:isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 /* ズッキーニ（案A）：気温を使わない日数モデルのため、気象データの取得と「1年以上先」の制限を通さずに計算する */
 if(isZuc){
  $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">ズッキーニは品目一般の日数（約${P.days}日）による目安で、気温を使いません（気象データは取得していません）。</div>`;
  if(st.mode==="plant")zucForward(dv,v,P);else zucReverse(dv,v,P);
+ $("fig").hidden=true;return}
+/* セルリー（仮置き）：気温を使わない日数モデルのため、気象データの取得を通さずに計算する */
+if(isCel){
+ $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">セルリー（セロリ）は定植後${P.daysLo}〜${P.daysHi}日（中央${P.days}日）の日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。指標の値は後で差し替える前提です。</div>`;
+ if(st.mode==="plant")celForward(dv,v,P);else celReverse(dv,v,P);
  $("fig").hidden=true;return}
 // 必要な期間：出芽（定植−48日）〜収穫見込み
 let start,end;
@@ -1872,6 +1899,65 @@ $("result").innerHTML=`${head}
 ${zucRefs(v,P)}
 
 <div class="approx">気温による早い・遅い、苗の大きさ・作型の適否はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_ZUC}`;
+$("fig").hidden=true;
+}
+
+/* ==== セルリーの表示（CEL-01、仮置き・日数モデル） ==== */
+const SRC_CEL=`<li><b>露地作型はハウス育苗約90日＋畑65〜75日、播種から収穫まで5か月以上</b>［公開情報］諏訪地域のセルリー栽培の紹介</li>
+<li><b>生育適温15〜20℃、25℃以上で生育減退・品質劣化、10℃以下で生育遅延。葉令が進むと15℃以下の低温に15日以上あうと花芽分化し抽苔</b>［公開情報］</li>
+<li><b>コーネル619は定植後約70日から収穫でき、90日で2kg程度の大株になる</b>［公開情報］</li>
+<li><b>幸みどりは萎黄病レース2抵抗性が強く、早晩性は晩</b>［公的資料］品種登録の概要</li>
+<li>指標の値は<b>仮置き・検証待ち</b>で、後で差し替える前提です。</li>`;
+
+function assumeCel(){
+const P=CELERY;
+return [
+`<b>予測の対象</b>：セルリー（セロリ）の<b>露地作型</b>の収穫日の目安です。食材ではセロリ、農産物ではセルリーと呼ばれます。初春のハウス作型（加温）は対象外です。`,
+`<b>計算のしかた</b>：<b>定植日</b>に${P.daysLo}〜${P.daysHi}日（中央${P.days}日）を足した期間を収穫の目安とします。育苗は約${P.nurseryDays}日と長く加温を伴うため、播種日ではなく定植日を基準にしています。`,
+`<b>仮置き・検証待ち</b>：この日数は公開情報に基づく<b>仮置きの指標</b>で、指標の値は後で差し替える前提です。現地の実績（定植日・収穫日）での検証はまだ行っていません。`,
+`<b>気温は使っていません</b>：生育適温は${P.optLo}〜${P.optHi}℃とされますが、積算温度の指標が未確定のため、気温による早い・遅いは反映していません。場所の選択も計算には使っていません。`,
+`<b>品種</b>：諏訪3号・幸みどり・トップセラー・コーネル619のいずれも同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
+`<b>扱っていないもの</b>：抽苔（低温感応）、苗の大きさ・苗質、病害（萎黄病・萎縮炭疽病・斑点病など）、株の大きさ、収量。`
+]}
+
+const APPROX_CEL='<div class="approx">この結果は<b>仮置き・検証待ち</b>です。定植後65〜75日（中央70日）の日数モデルによる目安で、指標の値は後で差し替える前提です。品種による数値差は付けていません。現地の実績（定植日・収穫日）で確かめながら直していく前提の数字です。</div>';
+
+function celRefs(v,P){
+return `<div class="st" style="margin-top:14px">参考（予測の計算には使っていない値）</div><div class="steps">
+<div class="step"><span>育苗期間</span><b>約${P.nurseryDays}日</b>
+<span class="why">露地作型でも育苗はハウスで約${P.nurseryDays}日かかり、播種から収穫までは5か月以上とされます。この予測は定植日を基準にしています。</span></div>
+<div class="step"><span>生育適温</span><b>${P.optLo}〜${P.optHi}℃</b>
+<span class="why">25℃以上で生育減退・品質劣化、10℃以下で生育遅延とされます。気温は計算に使っていません。</span></div>
+<div class="step"><span>抽苔の注意</span><b>低温感応</b>
+<span class="why">葉令が進んだ株が15℃以下の低温に15日以上あうと花芽分化し抽苔するとされます。このモデルでは扱っていません。</span></div>
+</div>`}
+
+function celForward(plant,v,P){
+const c=simulateCelery(plant,P);
+const head=`<div class="st">${esc(area().name)}・セルリー（セロリ）「${esc(v.name)}」・${esc(fmtFull(plant))}定植</div>`;
+const pct=x=>Math.max(0,Math.min(100,x))+"%";
+const growing=today>=plant&&today<c.lo;
+const nowLine=growing?`<div class="msg">いまは <b>葉柄の生育</b> の段階（予測上）。定植から${diffDays(plant,today)}日目。</div>`:"";
+$("result").innerHTML=`${head}
+<div><b>収穫</b>の目安（露地作型・仮置き）</div><div class="big">${fmtMD(c.lo)}〜${fmtMD(c.hi)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・中央は${fmtMD(c.harvest)}ごろ（定植から${P.daysLo}〜${P.daysHi}日、中央${P.days}日）</div>
+${nowLine}<div class="steps">
+<div class="step${growing?" now":""}"><span>収穫</span><b>${fmtMD(c.lo)}〜${fmtMD(c.hi)}ごろ</b>
+<span class="why">定植後${P.daysLo}〜${P.daysHi}日の日数モデルによる仮置きの目安。気温・品種による差は付けていません。指標の値は後で差し替える前提です。</span>
+${growing?`<div class="bar"><i style="width:${pct(diffDays(plant,today)/P.days*100)}"></i></div>`:""}</div>
+</div>${celRefs(v,P)}
+<div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX_CEL}`;
+$("fig").hidden=true;
+}
+
+function celReverse(want,v,P){
+const r=reverseCelery(want,P);
+const head=`<div class="st">${esc(area().name)}・セルリー（セロリ）「${esc(v.name)}」・収穫希望 ${esc(fmtFull(want))}</div>`;
+$("result").innerHTML=`${head}
+<div>定植日の目安（露地作型・仮置き）</div><div class="big">${fmtMD(r.lo)}〜${fmtMD(r.hi)}<small> ごろ</small></div>
+<div class="range">${esc(r.plant.slice(0,4))}年・中央は${fmtMD(r.plant)}ごろ（収穫希望日の${P.daysLo}〜${P.daysHi}日前、中央${P.days}日前）</div>
+${celRefs(v,P)}
+<div class="approx">気温による早い・遅い、苗の大きさ・作型の適否、抽苔のリスクはこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_CEL}`;
 $("fig").hidden=true;
 }
 /* ==== ネギ（WON-01）の画面 ==== */
