@@ -177,7 +177,7 @@ var LAPSE=0.6; // ℃/100m（つなぎ目仕様の目安。後で調整可）
 
 /* --- 作物キー：英字略号＋連番。品種は属性として分離 --- */
 var CROPS=[
-{code:"ONI-01",name:"タマネギ",ready:true},
+{code:"ONI-01",name:"タマネギ（暫定）",ready:true},
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
 {code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true}
 ];
@@ -768,7 +768,8 @@ function reverseSpinach(want){var d=spnDays(addDays(want,-35));return {want:want
 var NEGI={tb:4,need:900,windowDays:10,maxDays:150,
 ref:{needObsLo:880,needObsHi:933,needObsN:3,needUpper:1063,needRaw:1200,need20mm:1293,winterWindow:20,
 fallWinterLo:2600,fallWinterHi:3400,optLo:12,optHi:22,rangeLo:4,rangeHi:30,nurseryLo:50,nurseryHi:60}};
-CROPS.push({code:"WON-01",name:"ネギ（白ネギ）",ready:true});
+/* 2026-12-17 判定により掲載停止：900℃・日が過小の疑い。コードは保持 */
+/* CROPS.push({code:"WON-01",name:"ネギ（白ネギ）",ready:true}); */
 /* 段階表：仕様書に段階の定義はないため、仕様書の用語で置いた（画面では未使用。既存品目と同じ扱い） */
 STAGES["WON-01"]=[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉鞘の伸長・肥大"],[5,"収穫可能開始（葉鞘径15mm）"],[6,"収穫可能期間"],[7,"収穫終了"]];
 /* 品種（属性）。予測の数値は2品種とも品目共通の仮置き値（品種ごとの数値差は持たない）。品種差は特性メモの表示のみ。
@@ -1099,7 +1100,7 @@ limit:flower?(ttDate>dlDate?"温度":ttDate<dlDate?"日長":"同時"):null,ttTod
    閾値はすべて塩尻750mのアンカーから近年の気温（S2）で逆算した［派生・暫定］。
    タチナガハは塩尻の単一アンカー（標播）のみで、晩播の need2 は持たない（標播値で計算し、画面に注記する）。
    逆算（収穫希望日→播種日）は未対応（ネギ・ソバと同じ扱い）。 */
-CROPS.push({code:"SOY-01",name:"ダイズ",ready:true});
+CROPS.push({code:"SOY-01",name:"ダイズ（暫定）",ready:true});
 STAGES["SOY-01"]=[[1,"播種"],[2,"栄養生長（開花前）"],[3,"開花期"],[4,"登熟"],[5,"成熟期"]];
 function isSoy(code){return code==="SOY-01"}
 var SOYBEAN={maxDays:210,K:16,lateFrom:"06-21"};
