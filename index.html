@@ -1182,7 +1182,8 @@ const variety=()=>vars().find(v=>v.id===per().variety)||vars()[0];
 /* ---- 画面の部品 ---- */
 $("areas").innerHTML=AREAS.map(a=>`<button type="button" data-id="${a.id}">${esc(a.name)}<small>標高${a.pelev}m</small></button>`).join("");
 function drawGuide(){const a=area();$("areaGuide").textContent=a.guide||""}drawGuide();
-$("crops").innerHTML=CROPS.map(c=>`<button type="button" data-id="${c.code}" ${c.ready?"":"disabled"}>${esc(c.name)}${c.ready?"":"<small>準備中</small>"}</button>`).join("");
+const DAYMODEL=["ZUC-01","CEL-01","PEP-01","PAP-01","SPN-01"];
+$("crops").innerHTML=CROPS.map(c=>`<button type="button" data-id="${c.code}" ${c.ready?"":"disabled"}>${esc(c.name)}${c.ready?(DAYMODEL.includes(c.code)?"<small>日数モデル・仮置き</small>":""):"<small>準備中</small>"}</button>`).join("");
 function drawVars(){$("vars").innerHTML=vars().map(v=>`<button type="button" data-id="${v.id}">${esc(v.name)}<small>${esc(v.maturity)}</small></button>`).join("")}
 drawVars();
 $("areas").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.area=b.dataset.id;drawGuide();save();run()});
