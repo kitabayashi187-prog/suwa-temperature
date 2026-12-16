@@ -904,6 +904,22 @@ if(v.reg&&T){xi=pearX(T,bloom,P);if(xi.x!=null){y=v.reg.a*xi.x+v.reg.b;start=add
 return {bloom:bloom,start:start,peak:peak,y:y,xi:xi}}
 /* りんごの順計算：満開日＋品種別の満開後日数（出典ごと） */
 function simulateApple(bloom,v){return v.days.map(function(s){return Object.assign({},s,{from:addDays(bloom,s.lo),to:addDays(bloom,s.hi)})})}
+/* りんご満開予測（温度換算日数法、2026-12-17追加）
+   2月10日から日平均気温を「10℃で何日分か」に換算して積算し、51.9日分に達した日を満開予測とする。
+   換算式：exp{(75000/8.314)×(1/283.15−1/(日平均気温+273.15))}
+   係数51.9は須坂実績1991〜2021年31年と日別気温で再検証した値（RMSE2.9日）。
+   当初案58.4は月平均補間が前提で平均4.4日遅れたため採用しない。 */
+var APPLE_BLOOM={startMD:"02-10",need:51.9,Ea:75000};
+function appleBloomPredict(T,year){
+var d=year+"-"+APPLE_BLOOM.startMD,total=0,kinds={obs:0,fc:0,est:0,gap:0},gaps=0;
+while(d<=year+"-06-01"){
+ var r=T[d];
+ if(!r){gaps++;d=addDays(d,1);continue}
+ kinds[r.kind]++;
+ total+=Math.exp((APPLE_BLOOM.Ea/8.314)*(1/283.15-1/(r.v+273.15)));
+ if(total>=APPLE_BLOOM.need)return {date:d,total:total,kinds:kinds,gaps:gaps};
+ d=addDays(d,1)}
+return {date:null,total:total,kinds:kinds,gaps:gaps}}
 /* ==== 水稲（RIC-01） 2026-12-05 追加 ====
 根拠：水稲 実装仕様書（2026-12-05）、案C追加仕様（2026-12-05）、v2追加仕様（2026-12-05、最新の決定）。
 数値は仕様書・追加仕様に記載のものだけを使う。
@@ -2225,10 +2241,10 @@ const isPear=st.crop==="JPR-01",v=variety(),P=FRUIT,pp=per(),actual=pp.bloomMode
 pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",v.id);pressed("modes",actual?"harvest":"plant");
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100;
 $("elev").value=el;
-const useT=isPear&&!!v.reg;// 気温を使うのは梨の回帰式のある品種だけ
+const useT=(isPear&&!!v.reg)||(!isPear&&!actual);// 梨の回帰式、またはりんご満開予測（実績入力時は不要）
 const nb0=fruitNormalBloom(st.crop,v,fruitSeasonYear(today,P));
 $("areaNote").textContent=useT
- ?`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。気温は収穫始期の回帰式（満開後${P.xDays}日間の平均気温）だけに使います。満開日の平年値は${nb0.site}の値で、場所による補正はしていません。`
+ ?`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。${isPear?`気温は収穫始期の回帰式（満開後${P.xDays}日間の平均気温）だけに使います。満開日の平年値は${nb0.site}の値で、場所による補正はしていません。`:`気温は満開日の予測（温度換算日数法、2月10日から積算）に使います。`}`
  :`${a.name}：${isPear?"この品種":"りんご"}は満開日＋品種別日数による目安で、場所は予測の計算に使っていません（満開日の平年値は${nb0.site}の値で、場所による補正はしていません）。`;
 const mb=$("modes").querySelector("[data-m=plant]"),hb=$("modes").querySelector("[data-m=harvest]");
 mb.innerHTML=`満開日は平年値<small>→ 目安で収穫日を計算</small>`;
@@ -2249,7 +2265,9 @@ if(!useT){
  $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">${isPear?"この品種":"りんご"}は満開日＋品種別日数による目安で、気温を使いません（気象データは取得していません）。</div>`;
  if(isPear)pearRender(null,bloom,nb,actual,v,P);else appleRender(bloom,nb,actual,v);
  return}
-const start=bloom,end=addDays(bloom,P.xDays);
+const seasonYear=fruitSeasonYear(today,P);
+const start=isPear?bloom:seasonYear+"-"+APPLE_BLOOM.startMD;
+const end=isPear?addDays(bloom,P.xDays):seasonYear+"-06-01";
 if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
 const from=shiftYear(start<today?start:today,st.years);
@@ -2261,7 +2279,8 @@ const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh}取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
-pearRender(T,bloom,nb,actual,v,P);
+if(isPear)pearRender(T,bloom,nb,actual,v,P);
+else{const pred=appleBloomPredict(T,seasonYear);const b2=pred.date||bloom;appleRender(b2,nb,actual,v,pred)}
 }
 
 /* 標高の高い地区での梨・りんごの前提注記（2026-12-05 追加仕様 fruit-suitability-note-addendum）。情報提示のみで、計算・日付には影響させない */
@@ -2309,9 +2328,16 @@ ${v.memo?`<div class="approx">品種メモ：${esc(v.memo)}</div>`:""}${fruitEle
 const APL_LABEL={start:"収穫始期",peak:"収穫盛期",mature:"成熟の目安",other:"他の公表値（参考）"};
 /* りんごの共通注記（追加仕様 2026-12-05） */
 const APL_COMMON='<div class="approx"><b>共通注記</b>：収穫開始は近年の収穫・出荷指導の目安（品質基準を満たせば収穫してよいという基準）であり、収穫盛期は試験場の生態記録（実際に収穫した日の記録）で、測っているものが異なります。両者を並べる場合はこの違いを前提に見てください。</div>';
-function appleRender(bloom,nb,actual,v){
+function appleBloomStep(bloom,nb,pred){
+const d=diffDays(nb.date,bloom);
+const vs=d===0?"と同じ":d<0?`より${-d}日早い`:`より${d}日遅い`;
+const k=pred.kinds;
+return `<div class="step"><span>満開日（予測）</span><b>${fmtMD(bloom)}ごろ</b>
+<span class="why">温度換算日数法による予測（2月10日から日平均気温を10℃換算で積算し、51.9日分に達した日）。須坂実績1991〜2021年での誤差はRMSE2.9日程度。${esc(nb.site)}の平年値（${fmtMD(nb.date)}）${vs}。実際の満開日が分かったら「実際の満開日を入れる」で置き換えてください。</span>
+<div class="parts">気温の内訳：${["obs","fc","est"].filter(x=>k[x]).map(x=>`<span><i class="sw" style="background:var(--${x})"></i>${KIND[x]} ${k[x]}日</span>`).join("")}</div></div>`}
+function appleRender(bloom,nb,actual,v,pred){
 const rows=simulateApple(bloom,v);
-const head=`<div class="st">${esc(area().name)}・りんご「${esc(v.name)}」・満開 ${esc(fmtFull(bloom))}（${actual?"実績":"平年値"}）</div>`;
+const head=`<div class="st">${esc(area().name)}・りんご「${esc(v.name)}」・満開 ${esc(fmtFull(bloom))}（${actual?"実績":pred&&pred.date?"予測":"平年値"}）</div>`;
 const rng=r=>r.lo===r.hi?`${fmtMD(r.from)}ごろ`:`${fmtMD(r.from)}〜${fmtMD(r.to)}${r.after?"以降":""}`;
 // dtxt があれば仕様の表記（「150日前後」「160〜170日以降」）をそのまま出す
 const dtx=r=>r.dtxt?r.dtxt:r.lo===r.hi?`${r.approx?"約":""}${r.lo}日${r.approx?"（日付から算出）":""}`:`${r.lo}〜${r.hi}日`;
@@ -2327,7 +2353,7 @@ const last=rows.reduce((m,r)=>r.to>m?r.to:m,bloom);
 $("result").innerHTML=`${head}
 <div>収穫の見通し</div>${big}
 <div class="range">${esc(bloom.slice(0,4))}年・満開日＋品種別の満開後日数（気温による補正なし）${actual?"":"／満開日は平年値"}</div>
-${order}${fruitNowLine(bloom,last)}<div class="steps">${fruitBloomStep(bloom,nb,actual)}${["start","peak","mature","other"].map(d=>rows.filter(r=>r.def===d).map(step).join("")).join("")}</div>
+${order}${fruitNowLine(bloom,last)}<div class="steps">${pred&&pred.date&&!actual?appleBloomStep(bloom,nb,pred):fruitBloomStep(bloom,nb,actual)}${["start","peak","mature","other"].map(d=>rows.filter(r=>r.def===d).map(step).join("")).join("")}</div>
 ${v.note?`<div class="approx"><b>注記</b>：${esc(v.note)}</div>`:""}${APL_COMMON}
 <div class="approx">満開後日数は、いずれも出典により定義（収穫開始／収穫盛）と地点が異なり、幅のある値です。${v.memo?"品種メモ："+esc(v.memo):""}</div>${fruitElevNote(false)}${APPROX_FRUIT}`;
 }
