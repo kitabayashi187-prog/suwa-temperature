@@ -739,11 +739,11 @@ function reversePaprika(want,P){return reversePepper(want,P)}
 var SPINACH={byMonth:{1:[50,70],2:[40,55],3:[37,45],4:[35,42],5:[29,38],6:[28,35],7:[28,35],8:[28,38],9:[31,45],10:[40,60],11:[55,80],12:[55,80]}};
 function spnDays(date){var m=+date.slice(5,7);var r=SPINACH.byMonth[m];return {lo:r[0],hi:r[1],mid:Math.round((r[0]+r[1])/2)}}
 VARIETIES["SPN-01"]=[
-{id:"fukubei",name:"福兵衛",maker:"",maturity:"低温伸長型",memo:"早春・秋まきの低温期向けとされる品種。予測は播種月別の品目一般の日数を使っています。"},
-{id:"bentenmaru",name:"弁天丸",maker:"タキイ種苗",maturity:"低温伸長型",memo:"耐寒性が強く、早春・秋まき向けとされる品種。べと病レース1〜10抵抗性（発表時）。予測は播種月別の品目一般の日数を使っています。"},
+{id:"fukubei",name:"福兵衛",maker:"",maturity:"低温伸長型",memo:"べと病レース1〜12・14〜16・19・20抵抗性［メーカー公称値］。低温伸長性があり秋・春どりの早生種。予測は播種月別の品目一般の日数を使っています。"},
+{id:"bentenmaru",name:"弁天丸",maker:"タキイ種苗",maturity:"低温伸長型",memo:"べと病レース1〜10・15抵抗性［メーカー公称値］。耐寒性が強く秋冬どり向け、立性で葉柄がしなやか。予測は播種月別の品目一般の日数を使っています。"},
 {id:"justice",name:"ジャスティス",maker:"サカタのタネ",maturity:"晩抽・耐暑型",memo:"べと病R1〜9・11〜16・18〜20抵抗性、萎凋病に強い耐病性、晩抽性が安定し耐暑性に優れる春〜夏まき品種［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"},
 {id:"mirage",name:"ミラージュ",maker:"サカタのタネ",maturity:"中間型",memo:"べと病R-1〜7・9・11・13・15・16・18・20抵抗性、立性、萎凋病に強い耐病性。高冷地では8月上旬〜9月上旬まきが最適期とされる［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"},
-{id:"sanhopes7",name:"サンホープセブン",maker:"カネコ種苗",maturity:"晩抽・耐暑型",memo:"晩抽性で冷涼地の春夏まき・梅雨期向けとされる品種。予測は播種月別の品目一般の日数を使っています。"},
+{id:"sanhopes7",name:"サンホープセブン",maker:"カネコ種苗",maturity:"晩抽・耐暑型",memo:"べと病R-1〜9・11〜16抵抗性［メーカー公称値］。晩抽性で冷涼地の春夏まき・梅雨期向け、立性で株張り良好。予測は播種月別の品目一般の日数を使っています。"},
 {id:"hunter",name:"ハンター",maker:"カネコ種苗",maturity:"中間型",memo:"べと病R-1〜7・9・11・13・15・16抵抗性、立性で株張り良好、春・秋まき向き［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"}
 ];
 function simulateSpinach(plant){var d=spnDays(plant);return {plant:plant,harvest:addDays(plant,d.mid),lo:addDays(plant,d.lo),hi:addDays(plant,d.hi),d:d}}
