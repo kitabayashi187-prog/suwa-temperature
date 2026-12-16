@@ -181,7 +181,7 @@ var CROPS=[
 {code:"BRO-01",name:"ブロッコリー",ready:true},{code:"CAB-01",name:"キャベツ",ready:true},{code:"CCB-01",name:"はくさい",ready:true},
 {code:"CRN-01",name:"トウモロコシ",ready:true},{code:"LET-01",name:"レタス",ready:true},{code:"STR-01",name:"イチゴ",ready:true},
 {code:"ZUC-01",name:"ズッキーニ",ready:true},{code:"CEL-01",name:"セルリー（セロリ）",ready:true},
-{code:"PEP-01",name:"ピーマン",ready:true},{code:"PAP-01",name:"カラーピーマン（パプリカ）",ready:true}
+{code:"PEP-01",name:"ピーマン",ready:true},{code:"PAP-01",name:"カラーピーマン（パプリカ）",ready:true},{code:"SPN-01",name:"ホウレンソウ",ready:true}
 ];
 /* 生育ステージ表（段階コード＋名称） */
 var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（越冬を含む）"],[5,"球肥大"],[6,"倒伏"],[7,"収穫"]],
@@ -191,6 +191,7 @@ var STAGES={"ONI-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉の生育（
 "LET-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"外葉の生育"],[5,"結球開始"],[6,"結球肥大"],[7,"収穫"]],
 "CRN-01":[[1,"播種"],[2,"出芽"],[3,"栄養生長"],[4,"雄穂抽出"],[5,"絹糸抽出"],[6,"登熟"],[7,"収穫"]],
 "STR-01":[[1,"定植"],[2,"株の生育"],[3,"出蕾"],[4,"開花"],[5,"果実肥大"],[6,"収穫開始"],[7,"収穫継続"]],
+"SPN-01":[[1,"播種"],[2,"出芽"],[3,"葉の生育"],[4,"収穫"]],
 "ZUC-01":[[1,"定植"],[2,"株の生育（収穫開始前）"],[3,"収穫開始"],[4,"収穫継続"]],
 "CEL-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"葉柄の生育"],[5,"収穫"]],
 "PEP-01":[[1,"播種"],[2,"育苗"],[3,"定植"],[4,"開花・着果"],[5,"収穫開始"],[6,"収穫継続"]],
@@ -730,6 +731,23 @@ function simulatePepper(plant,P){return {plant:plant,harvest:addDays(plant,P.day
 function reversePepper(want,P){return {want:want,plant:addDays(want,-P.days),lo:addDays(want,-P.daysHi),hi:addDays(want,-P.daysLo)}}
 function simulatePaprika(plant,P){return simulatePepper(plant,P)}
 function reversePaprika(want,P){return reversePepper(want,P)}
+/* ==== ホウレンソウ（SPN-01）2026-12-16 仮置き追加 ====
+   本人の決定（2026-12-16）：品種群＋作型別日数モデルで一旦作り、様子を見る。
+   農家聞き取りで大幅に変わる可能性がある前提の仮置き。
+   播種月で日数を切り替える（原村早春約45日、飛騨実績、冷涼地雨よけの材料に基づく）。
+   雨よけ主体のため外気温は使わない。品種による数値差は付けない（メモのみ）。 */
+var SPINACH={byMonth:{1:[50,70],2:[40,55],3:[37,45],4:[35,42],5:[29,38],6:[28,35],7:[28,35],8:[28,38],9:[31,45],10:[40,60],11:[55,80],12:[55,80]}};
+function spnDays(date){var m=+date.slice(5,7);var r=SPINACH.byMonth[m];return {lo:r[0],hi:r[1],mid:Math.round((r[0]+r[1])/2)}}
+VARIETIES["SPN-01"]=[
+{id:"fukubei",name:"福兵衛",maker:"",maturity:"低温伸長型",memo:"早春・秋まきの低温期向けとされる品種。予測は播種月別の品目一般の日数を使っています。"},
+{id:"bentenmaru",name:"弁天丸",maker:"タキイ種苗",maturity:"低温伸長型",memo:"耐寒性が強く、早春・秋まき向けとされる品種。べと病レース1〜10抵抗性（発表時）。予測は播種月別の品目一般の日数を使っています。"},
+{id:"justice",name:"ジャスティス",maker:"サカタのタネ",maturity:"晩抽・耐暑型",memo:"べと病R1〜9・11〜16・18〜20抵抗性、萎凋病に強い耐病性、晩抽性が安定し耐暑性に優れる春〜夏まき品種［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"},
+{id:"mirage",name:"ミラージュ",maker:"サカタのタネ",maturity:"中間型",memo:"べと病R-1〜7・9・11・13・15・16・18・20抵抗性、立性、萎凋病に強い耐病性。高冷地では8月上旬〜9月上旬まきが最適期とされる［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"},
+{id:"sanhopes7",name:"サンホープセブン",maker:"カネコ種苗",maturity:"晩抽・耐暑型",memo:"晩抽性で冷涼地の春夏まき・梅雨期向けとされる品種。予測は播種月別の品目一般の日数を使っています。"},
+{id:"hunter",name:"ハンター",maker:"カネコ種苗",maturity:"中間型",memo:"べと病R-1〜7・9・11・13・15・16抵抗性、立性で株張り良好、春・秋まき向き［メーカー公称値］。予測は播種月別の品目一般の日数を使っています。"}
+];
+function simulateSpinach(plant){var d=spnDays(plant);return {plant:plant,harvest:addDays(plant,d.mid),lo:addDays(plant,d.lo),hi:addDays(plant,d.hi),d:d}}
+function reverseSpinach(want){var d=spnDays(addDays(want,-35));return {want:want,plant:addDays(want,-d.mid),lo:addDays(want,-d.hi),hi:addDays(want,-d.lo),d:d}}
 
 /* ==== ネギ（白ネギ、WON-01） 2026-12-05 追加 ====
 根拠：ネギ（白ネギ）追加 実装仕様書（2026-12-05）。数値は仕様書の第2節のとおり（変更しない）。
@@ -1139,7 +1157,8 @@ DEF["BUC-01"]={variety:"shinano1",plant:"2026-08-04",harvest:today.slice(0,4)+"-
 DEF["SOY-01"]={variety:"nakasennari",plant:"2026-06-01",harvest:today.slice(0,4)+"-10-20"};// ダイズ：既定の播種日は塩尻アンカー（標播6/1）にそろえた。harvest は未使用（逆算は未対応）
 DEF["CEL-01"]={variety:"suwa3",plant:"2026-07-21",harvest:today.slice(0,4)+"-10-01"};// セルリー：夏秋どりの定植時期の目安にそろえた仮置き既定値
 DEF["PEP-01"]={variety:"kyonami",plant:"2026-05-20",harvest:today.slice(0,4)+"-06-17"};// ピーマン：仮置き既定値（定植+28日）
-DEF["PAP-01"]={variety:"nagano-red",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-02"};// カラーピーマン：仮置き既定値（定植+62日）
+DEF["PAP-01"]={variety:"nagano-red",plant:"2026-05-01",harvest:today.slice(0,4)+"-07-02"};
+DEF["SPN-01"]={variety:"justice",plant:today.slice(0,4)+"-06-01",harvest:today.slice(0,4)+"-07-05"};// カラーピーマン：仮置き既定値（定植+62日）
 if(!st.per||typeof st.per!=="object"){st.per={"ONI-01":{variety:st.variety||"neoearth",plant:st.plantDate||DEF["ONI-01"].plant,harvest:st.harvestDate||DEF["ONI-01"].harvest}}}
 for(const c in DEF)st.per[c]=Object.assign({},DEF[c],st.per[c]||{});
 delete st.plantDate;delete st.harvestDate;delete st.variety;
@@ -1285,10 +1304,10 @@ const hb=$("modes").querySelector("[data-m=harvest]");
 hb.innerHTML=isNeg?`収穫希望日を入れる<small>ネギは未対応</small>`:`${hvWord}希望日を入れる<small>→ ${sowWord}日を予測</small>`;
 hb.disabled=isNeg;
 $("date").value=mode==="plant"?per().plant:per().harvest;
-const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01",isCel=st.crop==="CEL-01",isPep=st.crop==="PEP-01",isPap=st.crop==="PAP-01";
-$("assume").innerHTML=(isPep?assumePep():isPap?assumePap():isCel?assumeCel():isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
-$("sources").innerHTML=isPep?SRC_PEP:isPap?SRC_PAP:isCel?SRC_CEL:isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
-const v=variety(),P=isPep?PEPPER:isPap?PAPRIKA:isCel?CELERY:isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
+const isBro=st.crop==="BRO-01",isCab=st.crop==="CAB-01",isHak=st.crop==="CCB-01",isLet=st.crop==="LET-01",isCrn=st.crop==="CRN-01",isStr=st.crop==="STR-01",isZuc=st.crop==="ZUC-01",isCel=st.crop==="CEL-01",isPep=st.crop==="PEP-01",isPap=st.crop==="PAP-01",isSpn=st.crop==="SPN-01";
+$("assume").innerHTML=(isSpn?assumeSpn():isPep?assumePep():isPap?assumePap():isCel?assumeCel():isNeg?assumeNeg():isZuc?assumeZuc():isStr?assumeStr():isCrn?assumeCorn():isLet?assumeLet():isHak?assumeHak():isCab?assumeCab():isBro?assumeBro():assumeOnion()).map(t=>`<li>${t}</li>`).join("");
+$("sources").innerHTML=isSpn?SRC_SPN:isPep?SRC_PEP:isPap?SRC_PAP:isCel?SRC_CEL:isNeg?SRC_NEG:isZuc?SRC_ZUC:isStr?SRC_STR:isCrn?SRC_CRN:isLet?SRC_LET:isHak?SRC_HAK:isCab?SRC_CAB:isBro?SRC_BRO:SRC_ONI;
+const v=variety(),P=isSpn?SPINACH:isPep?PEPPER:isPap?PAPRIKA:isCel?CELERY:isNeg?NEGI:isZuc?ZUCCHINI:isStr?STRAWBERRY:isCrn?CORN:isLet?LETTUCE:isHak?HAKUSAI:isCab?CABBAGE:isBro?BROCCOLI:ONION,dv=$("date").value;
 if(!dv){$("result").innerHTML='<div class="msg err">日付を入れてください。</div>';$("fig").hidden=true;return}
 /* ズッキーニ（案A）：気温を使わない日数モデルのため、気象データの取得と「1年以上先」の制限を通さずに計算する */
 if(isZuc){
@@ -1299,6 +1318,12 @@ if(isZuc){
 if(isCel){
  $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">セルリー（セロリ）は定植後${P.daysLo}〜${P.daysHi}日（中央${P.days}日）の日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。仮置き・検証待ちです。</div>`;
  if(st.mode==="plant")celForward(dv,v,P);else celReverse(dv,v,P);
+ $("fig").hidden=true;return}
+/* ホウレンソウ（仮置き）：播種月別の日数モデル。気温を使わない */
+if(isSpn){
+ const d=spnDays(dv);
+ $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">ホウレンソウは播種月で切り替える日数モデルによる仮置きの目安で、気温を使いません（気象データは取得していません）。雨よけ主体のため施設内温度は読めません。仮置き・検証待ちです。</div>`;
+ if(st.mode==="plant")spnForward(dv,v);else spnReverse(dv,v);
  $("fig").hidden=true;return}
 /* ピーマン・カラーピーマン（仮置き）：気温を使わない日数モデルのため、気象データの取得を通さずに計算する */
 if(isPep||isPap){
@@ -1995,6 +2020,38 @@ $("result").innerHTML=`${head}
 <div class="range">${esc(r.plant.slice(0,4))}年・中央は${fmtMD(r.plant)}ごろ（収穫希望日の${P.daysLo}〜${P.daysHi}日前、中央${P.days}日前）</div>
 ${celRefs(v,P)}
 <div class="approx">気温による早い・遅い、苗の大きさ・作型の適否、抽苔のリスクはこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_CEL}`;
+$("fig").hidden=true;
+}
+
+/* ==== ホウレンソウの表示（SPN-01、仮置き・播種月別日数モデル） ==== */
+const SRC_SPN=`<li><b>原村の専作事例では2月末まきが4月中旬に初出荷（約45日）</b>［系統資料］</li>
+<li><b>冷涼地の雨よけ栽培では、春・秋まき30〜45日、夏まき25〜30日程度</b>［公的資料・一般情報］</li>
+<li><b>品種はべと病抵抗性のレース対応、晩抽性、耐寒性・低温伸長性、立性で選ばれます</b>。品種名はシリーズ化し、レース対応が世代交代します［一般情報］</li>
+<li>播種月別の日数は<b>仮置き・検証待ち</b>です。農家聞き取りで大きく変わる可能性があります。</li>`;
+function assumeSpn(){return [
+`<b>予測の対象</b>：ホウレンソウ（雨よけ主体）の<b>収穫</b>の目安です。`,
+`<b>計算のしかた</b>：<b>播種日</b>の月で日数を切り替えます。早春は長く、夏は短く、秋は再び長くなります。`,
+`<b>仮置き・検証待ち</b>：原村の事例や冷涼地の材料に基づく仮置きです。現地の実績（播種日・収穫日）での検証はまだ行っていません。農家聞き取りで大きく変わる可能性があります。`,
+`<b>気温は使っていません</b>：雨よけ主体のため外気温では施設内を読めません。場所の選択も計算には使っていません。`,
+`<b>品種</b>：福兵衛・弁天丸・ジャスティス・ミラージュ・サンホープセブン・ハンターのいずれも同じ日数を使っています。品種を切り替えても目安の日付は変わらず、変わるのは品種メモだけです。`,
+`<b>扱っていないもの</b>：抽苔、べと病・萎凋病、遮光・保温の有無、収穫規格、収量。`]}
+const APPROX_SPN='<div class="approx">この結果は<b>仮置き・検証待ち</b>です。播種月別の日数モデルによる目安です。品種による数値差は付けていません。農家聞き取りや現地の実績で確かめながら直していく前提の数字です。</div>';
+function spnForward(plant,v){
+const c=simulateSpinach(plant);
+const head=`<div class="st">${esc(area().name)}・ホウレンソウ「${esc(v.name)}」・${esc(fmtFull(plant))}播種</div>`;
+$("result").innerHTML=`${head}
+<div><b>収穫</b>の目安（仮置き）</div><div class="big">${fmtMD(c.lo)}〜${fmtMD(c.hi)}<small> ごろ</small></div>
+<div class="range">${esc(c.harvest.slice(0,4))}年・中央は${fmtMD(c.harvest)}ごろ（播種から${c.d.lo}〜${c.d.hi}日、中央${c.d.mid}日）</div>
+<div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX_SPN}`;
+$("fig").hidden=true;
+}
+function spnReverse(want,v){
+const r=reverseSpinach(want);
+const head=`<div class="st">${esc(area().name)}・ホウレンソウ「${esc(v.name)}」・収穫希望 ${esc(fmtFull(want))}</div>`;
+$("result").innerHTML=`${head}
+<div>播種日の目安（仮置き）</div><div class="big">${fmtMD(r.lo)}〜${fmtMD(r.hi)}<small> ごろ</small></div>
+<div class="range">${esc(r.plant.slice(0,4))}年・中央は${fmtMD(r.plant)}ごろ（収穫希望日の${r.d.lo}〜${r.d.hi}日前、中央${r.d.mid}日前）</div>
+<div class="approx">抽苔のリスクや作型の適否はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX_SPN}`;
 $("fig").hidden=true;
 }
 
