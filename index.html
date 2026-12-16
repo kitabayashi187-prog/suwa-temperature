@@ -1296,7 +1296,7 @@ pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",variety().id);p
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100,lat=latOf(a);
 $("elev").value=el;
 $("areaNote").textContent=st.crop==="PEP-01"?`${a.name}：ピーマンは気温を使わない日数モデル（定植後20〜35日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="PAP-01"?`${a.name}：カラーピーマン（パプリカ）は気温を使わない日数モデル（定植後50〜75日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="CEL-01"?`${a.name}：セルリー（セロリ）は気温を使わない日数モデル（定植後65〜80日の仮置き）のため、場所は予測の計算に使っていません。`:st.crop==="ZUC-01"?`${a.name}：ズッキーニは気温を使わない日数モデル（品目一般の日数による目安）のため、場所は予測の計算に使っていません。`:`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}${st.crop==="ONI-01"?`。日長は北緯${lat.toFixed(2)}°で計算`:""}`;
-const sowWord=st.crop==="CRN-01"?"播種":"定植";// トウモロコシは直播が標準なので基準を「播種日」と表示
+const sowWord=st.crop==="CRN-01"||st.crop==="SPN-01"?"播種":"定植";// トウモロコシ・ホウレンソウは直播が標準なので基準を「播種日」と表示
 const hvWord=st.crop==="STR-01"||st.crop==="ZUC-01"||st.crop==="PEP-01"||st.crop==="PAP-01"?"収穫開始":isNeg?"収穫可能期間":"収穫";// イチゴは収穫が続くので「収穫開始」、ネギは収穫可能期間（窓）を予測する
 $("dateLabel").textContent=mode==="plant"?sowWord+"日":hvWord+"希望日";
 $("modes").querySelector("[data-m=plant]").innerHTML=isNeg?`${sowWord}日を入れる<small>→ ${hvWord}を予測</small>`:`${sowWord}日を入れる<small>→ ${hvWord}日を予測</small>`;
