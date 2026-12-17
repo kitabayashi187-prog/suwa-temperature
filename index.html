@@ -2228,33 +2228,35 @@ const SRC_APL=`<li><b>満開日の平年値（須坂市、M9台木樹、1991〜2
 function assumeJpr(){
 const P=FRUIT;
 return [
-`<b>予測の流れ</b>：①満開日（初期表示は平年値、実際の満開日を入れるとそれに置き換え）→ ②満開日を起点に<b>収穫始期</b>と<b>収穫盛期</b>を出します。`,
+`<b>予測の流れ</b>：①満開日（幸水・豊水は杉浦DVRモデルで予測、その他の品種は平年値。実際の満開日を入れるとそれに置き換え）→ ②満開日を起点に<b>収穫始期</b>と<b>収穫盛期</b>を出します。`,
+`<b>満開日の予測（幸水・豊水）</b>：杉浦DVRモデル（栃木県農業試験場の式）を、日平均気温を24時間一定とする近似で回します。判定値は幸水0.818・豊水0.856で、南信農業試験場の満開実績（2023〜2026年の4年）で決め直した<b>仮判定値</b>です。実績年数が少ないため、年によって数日のずれがあり得ます。その他の品種は判定値が未確認のため、平年値を使います。`,
 `<b>満開日の平年値</b>：南信農業試験場の満開日（開花盛）［公的試験データ］（2008〜2010年の3か年平均に基づく育成資料）。平年値は「予測」ではなく初期値（目安）です。ほ場の場所との標高差などによる補正係数は公表値が未確認のため補正せず、「南信農業試験場の平年値」として表示しています。天空のしずく・南月・あきづきは、満開時期が近い品種の平年値（天空のしずく＝豊水と同程度、南月＝南水とほぼ同時期、あきづき＝幸水とほぼ同時期）を当てています。`,
 `<b>収穫始期（系統A：回帰式）</b>：幸水・豊水・南水は、成熟日数（満開日→収穫始期）y を、満開日から${P.xDays}日間の平均気温 x（℃）の回帰式で求めます［公的試験データ］（1987〜1998年の観測データ）。他地点（塩尻市宗賀、小布施町）での検証誤差は4〜5日程度と公表されています。y は四捨五入して日数にしています。二十世紀・サザンスイート・天空のしずく・南月・あきづきの回帰式は<b>未確認</b>のため、この5品種は収穫始期を出していません。`,
 `<b>x（満開後${P.xDays}日間の平均気温）</b>：満開日を1日目とする${P.xDays}日間の日平均気温の平均です。実測がまだ無い日は、天気予報と、${avgText()}で<b>仮置き</b>しています。実測が入るにつれて置き換わり、始期の予測が動きます。`,
 `<b>収穫盛期（系統B：満開後成熟日数）</b>：満開日＋品種別の満開後成熟日数（南信農業試験場、2008〜2010年の3か年平均）［公的試験データ］。天空のしずく・南月・あきづきは公的試験データに基づく目安で、あきづきは公表された満開後日数がないため、公表されている収穫期（9月中旬から下旬）から導出した値です。気温による補正はしません。`,
 `<b>系統AとBの関係</b>：始期（回帰式）と盛期（日数）は出典・観測年が異なる別系統の値です。気温によっては始期が盛期より遅く計算されることがあります。`,
-`<b>扱っていないもの</b>：樹齢・仕立て方の違い、満開日の予測（時別気温型の開花予測モデルは初版では使いません）、満開→収穫の有効積算温度（品種別公表値は未確認）。`,
+`<b>扱っていないもの</b>：樹齢・仕立て方の違い、幸水・豊水以外の満開日の予測、満開→収穫の有効積算温度（品種別公表値は未確認）。`,
 `<b>気温</b>：これまで＝実測（再解析）、数日先＝天気予報、それ以降＝${avgText()}。開くたびに計算し直します。標高補正は −${LAPSE}℃/100m。`
 ]}
 function assumeApl(){
 return [
-`<b>予測の流れ</b>：①満開日（初期表示は平年値、実際の満開日を入れるとそれに置き換え）→ ②満開日＋品種別の満開後日数（公表値）で収穫日を出します。`,
+`<b>予測の流れ</b>：①満開日（温度換算日数法で予測、実際の満開日を入れるとそれに置き換え）→ ②満開日＋品種別の満開後日数（公表値）で収穫日を出します。`,
+`<b>満開日の予測</b>：2月10日から日平均気温を「10℃で何日分か」に換算して積算し、51.9日分に達した日を満開予測とします。係数は須坂のふじ実績（1991〜2021年）で決めた値で、誤差はRMSE2.9日程度です。品種別の係数は未確認のため、全品種に同じ予測日を使います。`,
 `<b>満開日の平年値</b>：ふじは JA全農長野管内の平年値（4/26）［公的資料］。ふじ以外は品種別の平年満開日が<b>未確認</b>のため、長野県果樹試験場（須坂市）の生態平年値（M9台木樹、1991〜2020年平均）4/29［公的資料］を使っています。平年値は「予測」ではなく初期値（目安）です。場所による補正はしていません。`,
 
 `<b>満開後日数</b>：いずれも出典により定義（収穫開始／収穫盛）と地点が異なり、幅のある値です。近年の開始基準を<b>収穫始期</b>として主表示の軸にし、それ以外の値（盛期基準・定義や地点の異なる値）は参考として出典ごとに並べて示します。「約」の付いた値は、出典の満開日と収穫日から日数を算出したものです。`,
 `<b>採用方針（本人裁定 2026-12-05）</b>：主表示は公表されている<b>収穫開始</b>の目安です。収穫盛期（須坂市1998〜2002年平均の生態記録、園芸学研究総説）は、開始目安より後ろに来る場合だけ同じ画面に出し、前に来る・重なるものは盛期として出さず注記で位置づけを説明します。シナノスイートは公表されている目安（満開後150日前後）を開始とし、盛期（約158日）を表示します。シナノゴールドとつがるは、公表値が満開後成熟に要する日数として示されているため、成熟期の目安として表示し、盛期は表示しません。ふじの須坂の値は従来どおり参考として併記します。`,
 `<b>収穫開始と収穫盛期の違い</b>：収穫開始は近年の収穫・出荷指導の目安（品質基準を満たせば収穫してよいという基準）、収穫盛期は試験場の生態記録（実際に収穫した日の記録）で、測っているものが異なります。`,
-`<b>気温は使っていません</b>：りんごは初版では気温による補正を行いません（福島県のふじでは「3〜8月の平均気温が高い年ほど成熟日数が長くなる」回帰が公表されていますが、長野向けの式は未確認のため使っていません）。場所の選択も計算には使っていません。`,
-`<b>扱っていないもの</b>：樹齢・仕立て方の違い、満開日の予測（時別気温型の開花予測モデルは初版では使いません）、満開→収穫の有効積算温度（品種別公表値は未確認）。`
+`<b>満開後の気温補正はしていません</b>：気温は満開日の予測に使います。満開→収穫の日数には気温による補正を行いません（福島県のふじでは「3〜8月の平均気温が高い年ほど成熟日数が長くなる」回帰が公表されていますが、長野向けの式は未確認のため使っていません）。`,
+`<b>扱っていないもの</b>：樹齢・仕立て方の違い、品種別の満開予測係数、満開→収穫の有効積算温度（品種別公表値は未確認）。`
 ]}
 
 /* 満開日の段（平年値／実績） */
-function fruitBloomStep(bloom,nb,actual){
+function fruitBloomStep(bloom,nb,actual,pred){
 const d=diffDays(nb.date,bloom);
 const vs=d===0?"と同じ":d<0?`より${-d}日早い`:`より${d}日遅い`;
-return `<div class="step"><span>満開日（${actual?"実績":"平年値"}）</span><b>${fmtMD(bloom)}</b>
-<span class="why">${actual?`入力された実際の満開日。${esc(nb.site)}の平年値（${fmtMD(nb.date)}）${vs}。`:`${esc(nb.site)}の平年値（${esc(nb.what)}）${nb.grade}。予測ではなく初期値（目安）です。実際の満開日が分かったら「実際の満開日を入れる」で置き換えてください。`}</span></div>`}
+return `<div class="step"><span>満開日（${actual?"実績":pred&&pred.date?"予測":"平年値"}）</span><b>${fmtMD(bloom)}${!actual&&pred&&pred.date?"ごろ":""}</b>
+<span class="why">${actual?`入力された実際の満開日。${esc(nb.site)}の平年値（${fmtMD(nb.date)}）${vs}。`:pred&&pred.date?`杉浦DVRモデルによる予測（日平均気温を24時間一定とする近似、判定値は南信農業試験場の満開実績2023〜2026年で決め直した仮判定値）。${esc(nb.site)}の平年値（${fmtMD(nb.date)}）${vs}。実際の満開日が分かったら「実際の満開日を入れる」で置き換えてください。`:`${esc(nb.site)}の平年値（${esc(nb.what)}）${nb.grade}。予測ではなく初期値（目安）です。実際の満開日が分かったら「実際の満開日を入れる」で置き換えてください。`}</span></div>`}
 function fruitNowLine(bloom,last){return today>=bloom&&today<last?`<div class="msg">いまは満開から${diffDays(bloom,today)}日目（予測上）。</div>`:""}
 
 async function runFruit(){
@@ -2265,10 +2267,10 @@ $("elev").value=el;
 const useT=isPear?!actual||!!v.reg:!actual;// 梨の回帰式、またはりんご満開予測（実績入力時は不要）
 const nb0=fruitNormalBloom(st.crop,v,fruitSeasonYear(today,P));
 $("areaNote").textContent=useT
- ?`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。${isPear?`気温は収穫始期の回帰式（満開後${P.xDays}日間の平均気温）だけに使います。満開日の平年値は${nb0.site}の値で、場所による補正はしていません。`:`気温は満開日の予測（温度換算日数法、2月10日から積算）に使います。`}`
+ ?`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。${isPear?`気温は満開日の予測（幸水・豊水のみ）と収穫始期の回帰式（満開後${P.xDays}日間の平均気温）に使います。その他の品種の満開日は${nb0.site}の平年値で、場所による補正はしていません。`:`気温は満開日の予測（温度換算日数法、2月10日から積算）に使います。`}`
  :`${a.name}：${isPear?"この品種":"りんご"}は満開日＋品種別日数による目安で、場所は予測の計算に使っていません（満開日の平年値は${nb0.site}の値で、場所による補正はしていません）。`;
 const mb=$("modes").querySelector("[data-m=plant]"),hb=$("modes").querySelector("[data-m=harvest]");
-mb.innerHTML=`満開日は平年値<small>→ 目安で収穫日を計算</small>`;
+mb.innerHTML=`満開日は予測・平年値<small>→ 目安で収穫日を計算</small>`;
 hb.innerHTML=`実際の満開日を入れる<small>→ 収穫予測を補正</small>`;hb.disabled=false;
 $("dateLabel").textContent="実際の満開日";
 $("date").parentElement.hidden=!actual;
@@ -2279,7 +2281,7 @@ $("sources").innerHTML=isPear?SRC_JPR:SRC_APL;
 $("fig").hidden=true;
 if(actual&&!pp.bloom){
  $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}</b><div class="s">実際の満開日を入れると、収穫予測をその日から計算し直します。</div>`;
- $("result").innerHTML='<div class="msg err">実際の満開日を入れてください（平年値で見る場合は「満開日は平年値」を選びます）。</div>';return}
+ $("result").innerHTML='<div class="msg err">実際の満開日を入れてください（予測・平年値で見る場合は「満開日は予測・平年値」を選びます）。</div>';return}
 const bloom=actual?pp.bloom:nb0.date;
 const nb=actual?fruitNormalBloom(st.crop,v,+bloom.slice(0,4)):nb0;// 実績との比較は同じ年の平年値で
 if(!useT){
@@ -2341,8 +2343,8 @@ const big=startBig!=null
  :`<div class="big">盛期 ${fmtMD(c.peak)}<small> ごろ</small></div><div class="range">収穫始期：未確認（この品種は回帰式の公表値がありません）</div>`;
 $("result").innerHTML=`${head}
 <div>収穫の見通し</div>${big}
-<div class="range">${esc(c.peak.slice(0,4))}年・満開から${v.reg&&c.start?`始期${diffDays(bloom,c.start)}日・`:""}盛期${v.peakDays}日${actual?"":"（満開日は平年値）"}</div>
-${order}${fruitNowLine(bloom,c.peak)}<div class="steps">${fruitBloomStep(bloom,nb,actual)}${startStep}${peakStep}</div>
+<div class="range">${esc(c.peak.slice(0,4))}年・満開から${v.reg&&c.start?`始期${diffDays(bloom,c.start)}日・`:""}盛期${v.peakDays}日${actual?"":pred&&pred.date?"（満開日は予測）":"（満開日は平年値）"}</div>
+${order}${fruitNowLine(bloom,c.peak)}<div class="steps">${fruitBloomStep(bloom,nb,actual,pred)}${startStep}${peakStep}</div>
 ${v.memo?`<div class="approx">品種メモ：${esc(v.memo)}</div>`:""}${fruitElevNote(true)}${APPROX_FRUIT}`;
 }
 
@@ -2373,7 +2375,7 @@ const step=r=>`<div class="step"><span>${APL_LABEL[r.def]}</span><b>${rng(r)}</b
 const last=rows.reduce((m,r)=>r.to>m?r.to:m,bloom);
 $("result").innerHTML=`${head}
 <div>収穫の見通し</div>${big}
-<div class="range">${esc(bloom.slice(0,4))}年・満開日＋品種別の満開後日数（気温による補正なし）${actual?"":"／満開日は平年値"}</div>
+<div class="range">${esc(bloom.slice(0,4))}年・満開日＋品種別の満開後日数（気温による補正なし）${actual?"":pred&&pred.date?"／満開日は予測":"／満開日は平年値"}</div>
 ${order}${fruitNowLine(bloom,last)}<div class="steps">${pred&&pred.date&&!actual?appleBloomStep(bloom,nb,pred):fruitBloomStep(bloom,nb,actual)}${["start","peak","mature","other"].map(d=>rows.filter(r=>r.def===d).map(step).join("")).join("")}</div>
 ${v.note?`<div class="approx"><b>注記</b>：${esc(v.note)}</div>`:""}${APL_COMMON}
 <div class="approx">満開後日数は、いずれも出典により定義（収穫開始／収穫盛）と地点が異なり、幅のある値です。${v.memo?"品種メモ："+esc(v.memo):""}</div>${fruitElevNote(false)}${APPROX_FRUIT}`;
