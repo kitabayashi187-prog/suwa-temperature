@@ -912,9 +912,9 @@ function simulateApple(bloom,v){return v.days.map(function(s){return Object.assi
 var APPLE_BLOOM={startMD:"02-10",need:51.9,Ea:75000};
 
 /* 梨満開予測（杉浦DVR、時別気温近似）2026-12-18追加
-幸水仮判定値1.13、豊水1.20（南信農試2023-2026実績4年で較正） */
-var PEAR_DVR={kousui:{need:1.13},housui:{need:1.20}};
-function pearDVR1(t){if(t<=-6)return 0;if(t<=0)return 1.333e-3+2.222e-4*t;if(t<=6)return 1/750;return 0}
+幸水仮判定値0.818、豊水0.856（栃木原典の式・移行DVI1>2.2、日平均近似で南信農試2023-2026実績4年較正） */
+var PEAR_DVR={kousui:{need:0.818},housui:{need:0.856}};
+function pearDVR1(t){if(t<=-6)return 0;if(t<=0)return 1.333e-3+2.222e-4*t;if(t<=6)return 1.333e-3;if(t<=9)return 2.276e-3-1.571e-4*t;if(t<=12)return 3.448e-3-2.874e-4*t;return 0}
 function pearDVR2(id,t){var T=t+273;if(id==="kousui")return t<=20?2.078e15*Math.exp(-12094/T):338.2*Math.exp(-3474/T);return t<=20?1.837e15*Math.exp(-12014/T):927.6*Math.exp(-3719/T)}
 function pearBloomPredict(T,year,id){
  if(!PEAR_DVR[id])return {date:null};
@@ -924,7 +924,7 @@ function pearBloomPredict(T,year,id){
   kinds[r.kind]++;
   // 日平均を24時間一定として近似（時別データ取得は将来課題）
   for(var h=0;h<24;h++){
-   if(phase===1){s1+=pearDVR1(r.v);if(s1>=1)phase=2}
+   if(phase===1){s1+=pearDVR1(r.v);if(s1>2.2)phase=2}
    else{s2+=pearDVR2(id,r.v);if(s2>=PEAR_DVR[id].need)return {date:d,total:s2,kinds:kinds}}
   }
   d=addDays(d,1);
