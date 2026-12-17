@@ -910,6 +910,27 @@ function simulateApple(bloom,v){return v.days.map(function(s){return Object.assi
    係数51.9は須坂実績1991〜2021年31年と日別気温で再検証した値（RMSE2.9日）。
    当初案58.4は月平均補間が前提で平均4.4日遅れたため採用しない。 */
 var APPLE_BLOOM={startMD:"02-10",need:51.9,Ea:75000};
+
+/* 梨満開予測（杉浦DVR、時別気温近似）2026-12-18追加
+幸水仮判定値1.13、豊水1.20（南信農試2023-2026実績4年で較正） */
+var PEAR_DVR={kousui:{need:1.13},housui:{need:1.20}};
+function pearDVR1(t){if(t<=-6)return 0;if(t<=0)return 1.333e-3+2.222e-4*t;if(t<=6)return 1/750;return 0}
+function pearDVR2(id,t){var T=t+273;if(id==="kousui")return t<=20?2.078e15*Math.exp(-12094/T):338.2*Math.exp(-3474/T);return t<=20?1.837e15*Math.exp(-12014/T):927.6*Math.exp(-3719/T)}
+function pearBloomPredict(T,year,id){
+ if(!PEAR_DVR[id])return {date:null};
+ var d=(year-1)+"-09-01",s1=0,s2=0,phase=1,kinds={obs:0,fc:0,est:0,gap:0};
+ while(d<=year+"-06-01"){
+  var r=T[d]; if(!r){kinds.gap++;d=addDays(d,1);continue}
+  kinds[r.kind]++;
+  // 日平均を24時間一定として近似（時別データ取得は将来課題）
+  for(var h=0;h<24;h++){
+   if(phase===1){s1+=pearDVR1(r.v);if(s1>=1)phase=2}
+   else{s2+=pearDVR2(id,r.v);if(s2>=PEAR_DVR[id].need)return {date:d,total:s2,kinds:kinds}}
+  }
+  d=addDays(d,1);
+ }
+ return {date:null,total:s2,kinds:kinds};
+}
 function appleBloomPredict(T,year){
 var d=year+"-"+APPLE_BLOOM.startMD,total=0,kinds={obs:0,fc:0,est:0,gap:0},gaps=0;
 while(d<=year+"-06-01"){
@@ -2241,7 +2262,7 @@ const isPear=st.crop==="JPR-01",v=variety(),P=FRUIT,pp=per(),actual=pp.bloomMode
 pressed("areas",st.area);pressed("crops",st.crop);pressed("vars",v.id);pressed("modes",actual?"harvest":"plant");
 const a=area(),s=station(),el=elevOf(a),corr=(s.elev-el)*LAPSE/100;
 $("elev").value=el;
-const useT=(isPear&&!!v.reg)||(!isPear&&!actual);// 梨の回帰式、またはりんご満開予測（実績入力時は不要）
+const useT=isPear?!actual||!!v.reg:!actual;// 梨の回帰式、またはりんご満開予測（実績入力時は不要）
 const nb0=fruitNormalBloom(st.crop,v,fruitSeasonYear(today,P));
 $("areaNote").textContent=useT
  ?`${a.name}：「${s.name}」地点（標高${s.elev}m）の気温${a.elev!=null||st.elev[a.id]!=null?`を、ほ場の標高${el}mに補正（${corr>=0?"+":""}${corr.toFixed(1)}℃）`:""}。${isPear?`気温は収穫始期の回帰式（満開後${P.xDays}日間の平均気温）だけに使います。満開日の平年値は${nb0.site}の値で、場所による補正はしていません。`:`気温は満開日の予測（温度換算日数法、2月10日から積算）に使います。`}`
@@ -2266,8 +2287,8 @@ if(!useT){
  if(isPear)pearRender(null,bloom,nb,actual,v,P);else appleRender(bloom,nb,actual,v);
  return}
 const seasonYear=fruitSeasonYear(today,P);
-const start=isPear?bloom:seasonYear+"-"+APPLE_BLOOM.startMD;
-const end=isPear?addDays(bloom,P.xDays):seasonYear+"-06-01";
+const start=isPear&&!actual?(seasonYear-1)+"-09-01":isPear?bloom:seasonYear+"-"+APPLE_BLOOM.startMD;
+const end=isPear?addDays(bloom,P.xDays+120):seasonYear+"-06-01";
 if(start>addDays(today,400)){$("result").innerHTML='<div class="msg err">1年以上先の日付は計算できません。</div>';return}
 $("result").innerHTML='<div class="msg">最新データを取得中…</div>';
 const from=shiftYear(start<today?start:today,st.years);
@@ -2279,7 +2300,7 @@ const T=buildTemps({start,end,today,archive:D.archive,fcPast:D.fcPast,fcFuture:D
 const hh=D.at.toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit"});
 const fcDays=Object.keys(T).filter(d=>T[d].kind==="fc").sort();
 $("kijun").innerHTML=`<b>基準日：${esc(fmtFull(today))}（${hh}取得）</b><div class="s">これまで：実測（再解析${D.archLast?"は"+esc(fmtDate(D.archLast))+"まで、以降は予報モデルの過去値":""}）／天気予報：${fcDays.length?esc(fmtDate(fcDays[fcDays.length-1]))+"まで":"なし"}／それ以降：${avgText()}</div>`;
-if(isPear)pearRender(T,bloom,nb,actual,v,P);
+if(isPear){const pred=!actual?pearBloomPredict(T,seasonYear,v.id):null;const b2=pred&&pred.date?pred.date:bloom;pearRender(T,b2,nb,actual,v,P,pred)}
 else{const pred=appleBloomPredict(T,seasonYear);const b2=pred.date||bloom;appleRender(b2,nb,actual,v,pred)}
 }
 
@@ -2291,9 +2312,9 @@ return `<div class="approx">${isPear
  ?`この地点は標高${el}mです。この標高帯での日本梨の栽培について、公表された適地評価や栽培実績は確認されていません。梨の予測は標高560m地点の試験知見に基づく計算で、この地点への適用は未検証です。参考値として見てください。`
  :`この地点は標高${el}mです。諏訪・八ヶ岳西麓ではリンゴの新産地としての取組が始まっていますが、この標高帯での栽培適性について公表された評価はまだありません。ここで表示する収穫期は、他地域の公表値に基づく目安です。`}</div>`}
 const fmtReg=r=>`y ＝ ${r.a<0?"−":""}${Math.abs(r.a)}x ＋ ${r.b}`;
-function pearRender(T,bloom,nb,actual,v,P){
+function pearRender(T,bloom,nb,actual,v,P,pred){
 const c=simulatePear(T,bloom,v,P);
-const head=`<div class="st">${esc(area().name)}・梨「${esc(v.name)}」・満開 ${esc(fmtFull(bloom))}（${actual?"実績":"平年値"}）</div>`;
+const head=`<div class="st">${esc(area().name)}・梨「${esc(v.name)}」・満開 ${esc(fmtFull(bloom))}（${actual?"実績":pred&&pred.date?"予測":"平年値"}）</div>`;
 const peakDaysTxt=`${v.peakApprox?"約":""}${v.peakDays}日`;
 let startStep,startBig;
 if(v.reg&&c.start){
