@@ -1464,6 +1464,9 @@ if(today<=c.bud)return "葉の生育（出蕾前）";
 if(!c.harvest||today<c.harvest)return "花蕾肥大（出蕾後）";
 return "収穫適期以降"}
 
+/* 品種の違いの入れ方の説明（画面用、計算は変えない）。2026-12-31 北林さんの指示（チャンネル「収穫日予測アプリ」）。 */
+const BRO_VAR_NOTE=`<div class="approx">品種の違いは、定植〜出蕾の日数だけに入れています。この日数の多くは、公表されている定植（または播種）〜収穫の日数から、出蕾〜収穫を共通の値と置いて逆算したものです。つまり品種の差は定植〜収穫の合計日数には出ていますが、出蕾の前と後のどちらで差がつくかは分かっていません。出蕾〜収穫の積算温度は、宮城県の試験（品種「ピクセル」）の値を全品種に共通で使っています。品種ごとの出蕾〜収穫の値は、まだ見つかっていません。</div>`;
+
 function broForward(T,plant,v,P){
 const c=simulateBroccoli(T,plant,v.budDays,P.need,P,today),lo=simulateBroccoli(T,plant,v.budDays,P.needLo,P,null),hi=simulateBroccoli(T,plant,v.budDays,P.needHi,P,null);
 const m=+plant.slice(5,7);
@@ -1486,7 +1489,7 @@ ${today>=plant&&today<=c.bud?`<div class="bar"><i style="width:${pct(diffDays(pl
 ${c.ttToday!=null?`<div class="bar"><i style="width:${pct(c.ttToday/P.need*100)}"></i></div>`:""}</div>
 </div>${partsHTML(c.kinds)}
 ${c.gaps?`<div class="msg err">気温データが無い日が${c.gaps}日あり、その日は数えていません。</div>`:""}
-<div class="approx">品種メモ：${esc(v.memo)}</div>${APPROX}`;
+<div class="approx">品種メモ：${esc(v.memo)}</div>${BRO_VAR_NOTE}${APPROX}`;
 chartBro(T,c,lo,hi,P);
 }
 
@@ -1510,7 +1513,7 @@ if(r.hit.length){
  $("fig").hidden=true;
 }
 $("result").innerHTML=`${head}${body}
-<div class="approx">苗の大きさ・作型の適否（ボトニング、高温期の異常花蕾など）はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${APPROX}`;
+<div class="approx">苗の大きさ・作型の適否（ボトニング、高温期の異常花蕾など）はこのモデルでは判断していません。品種メモ：${esc(v.memo)}</div>${BRO_VAR_NOTE}${APPROX}`;
 }
 
 /* ブロッコリーのグラフ：出蕾後の有効積算温度と、収穫に必要な幅 */
